@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.VortexPlayer" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#090B11</item>
-        <item name="android:statusBarColor">#090B11</item>
-        <item name="android:navigationBarColor">#090B11</item>
+        <item name="android:windowBackground">#12171D</item>
+        <item name="android:statusBarColor">#12171D</item>
+        <item name="android:navigationBarColor">#12171D</item>
     </style>
 
     <style name="Theme.VortexPlayer.Fullscreen" parent="android:Theme.Material.NoActionBar">

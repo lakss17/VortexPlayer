@@ -2,20 +2,21 @@ package com.vortex.player.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val VortexObsidian = Color(0xFF090B11)
-val VortexSurface = Color(0xFF111521)
-val VortexSurfaceElevated = Color(0xFF192032)
-val VortexSurfaceHighlight = Color(0xFF232C42)
+// Calm, misty-slate palette — easy on the eyes, understated, natural
+val VortexObsidian = Color(0xFF12171D)
+val VortexSurface = Color(0xFF181F27)
+val VortexSurfaceElevated = Color(0xFF202934)
+val VortexSurfaceHighlight = Color(0xFF283340)
 
-val VortexCyan = Color(0xFF00E5FF)
-val VortexCyanDim = Color(0xFF00A8BD)
-val VortexViolet = Color(0xFF9C6BFF)
-val VortexMagenta = Color(0xFFFF4D9D)
-val VortexAmber = Color(0xFFFFB74D)
-val VortexEmerald = Color(0xFF2CE5A7)
-val VortexRed = Color(0xFFFF526B)
+val VortexCyan = Color(0xFF7CB2C9)        // Soft misty sky blue (primary accent)
+val VortexCyanDim = Color(0xFF5C91A8)     // Muted steel blue
+val VortexViolet = Color(0xFF8FA6B8)      // Calm cool mist-slate secondary
+val VortexMagenta = Color(0xFFB88B9A)     // Muted rose
+val VortexAmber = Color(0xFFD2AD7C)       // Soft warm sand
+val VortexEmerald = Color(0xFF7EB09F)     // Soft sage green
+val VortexRed = Color(0xFFD27B7B)         // Muted coral red
 
-val VortexTextPrimary = Color(0xFFF3F6FC)
-val VortexTextSecondary = Color(0xFF9AA5BD)
-val VortexTextMuted = Color(0xFF65708A)
-val VortexOutline = Color(0xFF2A344D)
+val VortexTextPrimary = Color(0xFFE5ECF2)
+val VortexTextSecondary = Color(0xFF93A1B0)
+val VortexTextMuted = Color(0xFF687686)
+val VortexOutline = Color(0xFF27313D)

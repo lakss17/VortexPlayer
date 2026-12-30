@@ -100,6 +100,43 @@ data class SavedStream(
 )
 
 @Serializable
+enum class UserGender(val label: String, val adCode: String) {
+    MALE("Laki-laki", "male"),
+    FEMALE("Perempuan", "female"),
+    OTHER("Lainnya", "other")
+}
+
+@Serializable
+data class UserProfile(
+    val displayName: String = "",
+    val gender: UserGender? = null,
+    val age: Int? = null,
+    val location: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val isLoggedIn: Boolean = false,
+    val updatedAtMs: Long = 0L
+) {
+    val ageBracket: String
+        get() = when (age) {
+            null -> "unknown"
+            in 0..17 -> "under_18"
+            in 18..24 -> "18_24"
+            in 25..34 -> "25_34"
+            in 35..44 -> "35_44"
+            in 45..54 -> "45_54"
+            else -> "55_plus"
+        }
+}
+
+data class PlaylistEntry(
+    val uriString: String,
+    val title: String,
+    val extension: String,
+    val isStream: Boolean = false
+)
+
+@Serializable
 data class AppSettings(
     val defaultDecoder: DecoderMode = DecoderMode.HW_COPY,
     val autoResume: Boolean = true,

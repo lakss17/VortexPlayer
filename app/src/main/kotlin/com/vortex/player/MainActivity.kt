@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,12 +20,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.vortex.player.data.MediaScanner
+import com.vortex.player.data.PlaylistEntry
 import com.vortex.player.data.SupportedFormats
 import com.vortex.player.data.VideoFolder
 import com.vortex.player.data.VideoItem
 import com.vortex.player.data.VortexPreferences
 import com.vortex.player.player.PlayerActivity
 import com.vortex.player.ui.VortexHomeScreen
+import com.vortex.player.ui.VortexLoginScreen
 import com.vortex.player.ui.theme.VortexPlayerTheme
 import kotlinx.coroutines.launch
 
@@ -43,6 +46,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             VortexPlayerTheme {
                 val scope = rememberCoroutineScope()
+                val userProfile by prefs.userProfile.collectAsState()
+                var editingProfile by remember { mutableStateOf(false) }
+
                 var hasPermission by remember { mutableStateOf(checkMediaPermission()) }
                 var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
                 var folders by remember { mutableStateOf<List<VideoFolder>>(emptyList()) }
@@ -78,43 +84,61 @@ class MainActivity : ComponentActivity() {
                         val displayName = MediaScanner.resolveDisplayName(this, uri)
                         val ext = SupportedFormats.extractExtension(displayName)
                         val title = displayName.substringBeforeLast('.', displayName)
-                        launchPlayer(uri.toString(), title, ext, isStream = false)
+                        val entry = PlaylistEntry(uri.toString(), title, ext, isStream = false)
+                        launchPlayer(listOf(entry), 0)
                     }
                 }
 
-                LaunchedEffect(hasPermission) {
-                    if (hasPermission) {
-                        scanLibrary()
-                    } else {
-                        permissionLauncher.launch(requiredPermissions())
+                if (!userProfile.isLoggedIn || editingProfile) {
+                    VortexLoginScreen(
+                        initialProfile = userProfile,
+                        isEditMode = editingProfile && userProfile.isLoggedIn,
+                        onSubmit = { saved ->
+                            prefs.saveUserProfile(saved)
+                            editingProfile = false
+                        },
+                        onCancel = if (editingProfile && userProfile.isLoggedIn) {
+                            { editingProfile = false }
+                        } else {
+                            null
+                        }
+                    )
+                } else {
+                    LaunchedEffect(hasPermission) {
+                        if (hasPermission) {
+                            scanLibrary()
+                        } else {
+                            permissionLauncher.launch(requiredPermissions())
+                        }
                     }
-                }
 
-                VortexHomeScreen(
-                    videos = videos,
-                    folders = folders,
-                    isScanning = isScanning,
-                    hasStoragePermission = hasPermission,
-                    prefs = prefs,
-                    onRequestPermission = { permissionLauncher.launch(requiredPermissions()) },
-                    onRefreshLibrary = { scanLibrary() },
-                    onPickAnyFile = { anyFilePicker.launch(arrayOf("*/*")) },
-                    onPlayVideo = { uriString, title, ext, isStream ->
-                        launchPlayer(uriString, title, ext, isStream)
-                    }
-                )
+                    VortexHomeScreen(
+                        videos = videos,
+                        folders = folders,
+                        isScanning = isScanning,
+                        hasStoragePermission = hasPermission,
+                        prefs = prefs,
+                        onRequestPermission = { permissionLauncher.launch(requiredPermissions()) },
+                        onRefreshLibrary = { scanLibrary() },
+                        onPickAnyFile = { anyFilePicker.launch(arrayOf("*/*")) },
+                        onEditProfile = { editingProfile = true },
+                        onPlayPlaylist = { playlist, startIndex ->
+                            launchPlayer(playlist, startIndex)
+                        }
+                    )
+                }
             }
         }
     }
 
-    private fun launchPlayer(uriString: String, title: String, extension: String, isStream: Boolean) {
+    private fun launchPlayer(playlist: List<PlaylistEntry>, startIndex: Int) {
+        if (playlist.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, playlist.lastIndex)
         startActivity(
-            PlayerActivity.createIntent(
+            PlayerActivity.createPlaylistIntent(
                 context = this,
-                uriString = uriString,
-                title = title,
-                extension = extension,
-                isStream = isStream
+                playlist = playlist,
+                startIndex = safeIndex
             )
         )
     }

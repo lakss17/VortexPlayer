@@ -28,6 +28,9 @@ class VortexPreferences(context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    private val _userProfile = MutableStateFlow(loadUserProfile())
+    val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
+
     private fun loadHistory(): List<WatchHistoryEntry> {
         val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<WatchHistoryEntry>>(raw) }
@@ -49,6 +52,28 @@ class VortexPreferences(context: Context) {
     private fun loadSettings(): AppSettings {
         val raw = prefs.getString(KEY_SETTINGS, null) ?: return AppSettings()
         return runCatching { json.decodeFromString<AppSettings>(raw) }.getOrDefault(AppSettings())
+    }
+
+    private fun loadUserProfile(): UserProfile {
+        val raw = prefs.getString(KEY_USER_PROFILE, null) ?: return UserProfile()
+        return runCatching { json.decodeFromString<UserProfile>(raw) }.getOrDefault(UserProfile())
+    }
+
+    fun saveUserProfile(profile: UserProfile) {
+        val stamped = profile.copy(
+            displayName = profile.displayName.trim(),
+            location = profile.location.trim(),
+            isLoggedIn = true,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        _userProfile.value = stamped
+        prefs.edit().putString(KEY_USER_PROFILE, json.encodeToString(stamped)).apply()
+    }
+
+    fun signOutProfile() {
+        val cleared = _userProfile.value.copy(isLoggedIn = false)
+        _userProfile.value = cleared
+        prefs.edit().putString(KEY_USER_PROFILE, json.encodeToString(cleared)).apply()
     }
 
     fun updateWatchProgress(
@@ -157,5 +182,6 @@ class VortexPreferences(context: Context) {
         private const val KEY_HISTORY = "watch_history_v1"
         private const val KEY_STREAMS = "saved_streams_v1"
         private const val KEY_SETTINGS = "app_settings_v1"
+        private const val KEY_USER_PROFILE = "user_profile_v1"
     }
 }

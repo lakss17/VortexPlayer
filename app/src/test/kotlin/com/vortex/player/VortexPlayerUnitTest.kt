@@ -3,6 +3,8 @@ package com.vortex.player
 import com.vortex.player.data.EQ_FREQUENCIES
 import com.vortex.player.data.EqPreset
 import com.vortex.player.data.SupportedFormats
+import com.vortex.player.data.UserGender
+import com.vortex.player.data.UserProfile
 import com.vortex.player.data.WatchHistoryEntry
 import com.vortex.player.data.formatDeltaSec
 import com.vortex.player.data.formatFileSize
@@ -70,5 +72,16 @@ class VortexPlayerUnitTest {
             timestampMs = 1L
         )
         assertEquals(0.25f, entry.progress, 0.001f)
+    }
+
+    @Test
+    fun userProfile_mapsAgeBracketsAccurately() {
+        val young = UserProfile(displayName = "A", gender = UserGender.MALE, age = 19, location = "Jakarta", isLoggedIn = true)
+        val adult = UserProfile(displayName = "B", gender = UserGender.FEMALE, age = 31, location = "Bandung", isLoggedIn = true)
+        val senior = UserProfile(displayName = "C", gender = UserGender.OTHER, age = 60, location = "Surabaya", isLoggedIn = true)
+        assertEquals("18_24", young.ageBracket)
+        assertEquals("25_34", adult.ageBracket)
+        assertEquals("55_plus", senior.ageBracket)
+        assertEquals("male", young.gender?.adCode)
     }
 }

@@ -132,12 +132,13 @@ fun PlayerProSheetContainer(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
-                            color = VortexTextPrimary
+                            color = VortexTextPrimary,
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium,
-                            color = VortexCyan
+                            color = VortexTextSecondary
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -704,19 +705,18 @@ fun CodecTelemetryHud(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xCC090B11),
-        border = androidx.compose.foundation.BorderStroke(1.dp, VortexCyan.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(12.dp),
+        color = VortexObsidian.copy(alpha = 0.84f),
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, VortexOutline)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "VORTEX TELEMETRY HUD",
+                text = "Info Media",
                 color = VortexCyan,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontSize = 11.sp
             )
             HudLine("Container", stats.container.uppercase(Locale.US))
@@ -752,8 +752,8 @@ private fun HudLine(label: String, value: String) {
 @Composable
 private fun SectionTitle(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, contentDescription = null, tint = VortexCyan, modifier = Modifier.size(18.dp))
-        Text(text = text, color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Icon(icon, contentDescription = null, tint = VortexCyan, modifier = Modifier.size(17.dp))
+        Text(text = text, color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
     }
 }
 
@@ -766,12 +766,12 @@ private fun TrackOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) VortexCyan.copy(alpha = 0.16f) else VortexSurfaceElevated)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) VortexCyan.copy(alpha = 0.14f) else VortexSurfaceElevated.copy(alpha = 0.55f))
             .border(
-                width = 1.dp,
-                color = if (selected) VortexCyan else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
+                width = 0.6.dp,
+                color = if (selected) VortexCyan.copy(alpha = 0.55f) else Color.Transparent,
+                shape = RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -782,7 +782,7 @@ private fun TrackOptionRow(
             text = label,
             color = if (selected) VortexCyan else VortexTextPrimary,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

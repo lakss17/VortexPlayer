@@ -1,15 +1,13 @@
 package com.vortex.player.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,8 +34,9 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlayCircleFilled
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -45,8 +44,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,7 +54,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -81,20 +77,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vortex.player.data.AppSettings
 import com.vortex.player.data.DecoderMode
+import com.vortex.player.data.PlaylistEntry
 import com.vortex.player.data.SavedStream
 import com.vortex.player.data.SupportedFormats
+import com.vortex.player.data.UserProfile
 import com.vortex.player.data.VideoFolder
 import com.vortex.player.data.VideoItem
 import com.vortex.player.data.VideoThumbnailLoader
@@ -102,9 +98,7 @@ import com.vortex.player.data.VortexPreferences
 import com.vortex.player.data.WatchHistoryEntry
 import com.vortex.player.data.formatFileSize
 import com.vortex.player.data.formatTimeSec
-import com.vortex.player.ui.theme.VortexAmber
 import com.vortex.player.ui.theme.VortexCyan
-import com.vortex.player.ui.theme.VortexEmerald
 import com.vortex.player.ui.theme.VortexObsidian
 import com.vortex.player.ui.theme.VortexOutline
 import com.vortex.player.ui.theme.VortexRed
@@ -114,23 +108,22 @@ import com.vortex.player.ui.theme.VortexSurfaceHighlight
 import com.vortex.player.ui.theme.VortexTextMuted
 import com.vortex.player.ui.theme.VortexTextPrimary
 import com.vortex.player.ui.theme.VortexTextSecondary
-import com.vortex.player.ui.theme.VortexViolet
 import com.vortex.player.utils.ShareHelper
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class HomeTab(val label: String) {
-    LIBRARY("Library"),
-    STREAMS("Streams"),
-    HISTORY("History"),
-    SETTINGS("Pro Lab")
+    LIBRARY("Video"),
+    STREAMS("Stream"),
+    HISTORY("Riwayat"),
+    SETTINGS("Pengaturan")
 }
 
 private enum class SortOption(val label: String) {
-    DATE_DESC("Newest First"),
-    NAME_ASC("Name (A-Z)"),
-    SIZE_DESC("Largest Size"),
-    DURATION_DESC("Longest Duration")
+    DATE_DESC("Terbaru"),
+    NAME_ASC("Nama (A–Z)"),
+    SIZE_DESC("Ukuran terbesar"),
+    DURATION_DESC("Durasi terlama")
 }
 
 @Composable
@@ -143,12 +136,14 @@ fun VortexHomeScreen(
     onRequestPermission: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onPickAnyFile: () -> Unit,
-    onPlayVideo: (uriString: String, title: String, extension: String, isStream: Boolean) -> Unit
+    onEditProfile: () -> Unit,
+    onPlayPlaylist: (playlist: List<PlaylistEntry>, startIndex: Int) -> Unit
 ) {
     var activeTab by remember { mutableStateOf(HomeTab.LIBRARY) }
     val history by prefs.history.collectAsState()
     val streams by prefs.streams.collectAsState()
     val settings by prefs.settings.collectAsState()
+    val profile by prefs.userProfile.collectAsState()
 
     val historyByUri = remember(history) { history.associateBy { it.uriString } }
 
@@ -158,38 +153,41 @@ fun VortexHomeScreen(
             if (activeTab == HomeTab.LIBRARY) {
                 ExtendedFloatingActionButton(
                     onClick = onPickAnyFile,
-                    containerColor = VortexCyan,
-                    contentColor = VortexObsidian,
-                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-                    text = { Text("Open Any File", fontWeight = FontWeight.Bold) }
+                    containerColor = VortexSurfaceElevated,
+                    contentColor = VortexCyan,
+                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    text = { Text("Buka File", fontWeight = FontWeight.Medium, fontSize = 13.sp) }
                 )
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = VortexSurface,
-                tonalElevation = 0.dp
-            ) {
-                val items = listOf(
-                    HomeTab.LIBRARY to Icons.Rounded.VideoLibrary,
-                    HomeTab.STREAMS to Icons.Rounded.LiveTv,
-                    HomeTab.HISTORY to Icons.Rounded.History,
-                    HomeTab.SETTINGS to Icons.Rounded.Settings
-                )
-                items.forEach { (tab, icon) ->
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = VortexCyan,
-                            selectedTextColor = VortexCyan,
-                            indicatorColor = VortexCyan.copy(alpha = 0.16f),
-                            unselectedIconColor = VortexTextSecondary,
-                            unselectedTextColor = VortexTextSecondary
-                        )
+            Column {
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
+                NavigationBar(
+                    containerColor = VortexSurface,
+                    tonalElevation = 0.dp
+                ) {
+                    val items = listOf(
+                        HomeTab.LIBRARY to Icons.Rounded.VideoLibrary,
+                        HomeTab.STREAMS to Icons.Rounded.LiveTv,
+                        HomeTab.HISTORY to Icons.Rounded.History,
+                        HomeTab.SETTINGS to Icons.Rounded.Settings
                     )
+                    items.forEach { (tab, icon) ->
+                        NavigationBarItem(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            icon = { Icon(icon, contentDescription = tab.label, modifier = Modifier.size(21.dp)) },
+                            label = { Text(tab.label, fontSize = 11.sp, fontWeight = FontWeight.Normal) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = VortexCyan,
+                                selectedTextColor = VortexCyan,
+                                indicatorColor = VortexCyan.copy(alpha = 0.12f),
+                                unselectedIconColor = VortexTextSecondary,
+                                unselectedTextColor = VortexTextSecondary
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -199,10 +197,12 @@ fun VortexHomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            VortexTopBrandHeader(
+            CalmTopHeader(
                 videoCount = videos.size,
                 activeTab = activeTab,
-                onRefresh = onRefreshLibrary
+                profile = profile,
+                onRefresh = onRefreshLibrary,
+                onEditProfile = onEditProfile
             )
 
             when (activeTab) {
@@ -214,31 +214,29 @@ fun VortexHomeScreen(
                     hasStoragePermission = hasStoragePermission,
                     onRequestPermission = onRequestPermission,
                     onPickAnyFile = onPickAnyFile,
-                    onPlayVideo = onPlayVideo
+                    onPlayPlaylist = onPlayPlaylist
                 )
 
                 HomeTab.STREAMS -> StreamsTabContent(
                     streams = streams,
-                    onPlayStream = { name, url ->
-                        val proto = SupportedFormats.detectProtocol(url)
-                        onPlayVideo(url, name, proto, true)
-                    },
+                    onPlayStream = { playlist, index -> onPlayPlaylist(playlist, index) },
                     onSaveStream = { name, url -> prefs.addStream(name, url) },
                     onDeleteStream = { id -> prefs.deleteStream(id) }
                 )
 
                 HomeTab.HISTORY -> HistoryTabContent(
                     history = history,
-                    onResume = { entry ->
-                        onPlayVideo(entry.uriString, entry.title, entry.extension, entry.isStream)
-                    },
+                    onResumeAt = { list, index -> onPlayPlaylist(list, index) },
                     onRemove = { uri -> prefs.removeHistoryEntry(uri) },
                     onClearAll = { prefs.clearHistory() }
                 )
 
-                HomeTab.SETTINGS -> ProSettingsTabContent(
+                HomeTab.SETTINGS -> SettingsTabContent(
                     settings = settings,
-                    onUpdate = { transform -> prefs.updateSettings(transform) }
+                    profile = profile,
+                    onUpdate = { transform -> prefs.updateSettings(transform) },
+                    onEditProfile = onEditProfile,
+                    onSignOut = { prefs.signOutProfile() }
                 )
             }
         }
@@ -246,72 +244,87 @@ fun VortexHomeScreen(
 }
 
 @Composable
-private fun VortexTopBrandHeader(
+private fun CalmTopHeader(
     videoCount: Int,
     activeTab: HomeTab,
-    onRefresh: () -> Unit
+    profile: UserProfile,
+    onRefresh: () -> Unit,
+    onEditProfile: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.horizontalGradient(
-                    listOf(VortexSurface, VortexSurfaceElevated.copy(alpha = 0.7f))
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(VortexObsidian)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Vortex",
+                    color = VortexTextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium
                 )
-            )
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(VortexCyan, VortexViolet))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = VortexObsidian,
-                    modifier = Modifier.size(26.dp)
+                val subtitle = when (activeTab) {
+                    HomeTab.LIBRARY -> if (videoCount > 0) "$videoCount video tersimpan" else "Pemutar video"
+                    HomeTab.STREAMS -> "Tautan jaringan & siaran"
+                    HomeTab.HISTORY -> "Terakhir ditonton"
+                    HomeTab.SETTINGS -> "Preferensi & profil"
+                }
+                Text(
+                    text = subtitle,
+                    color = VortexTextSecondary,
+                    fontSize = 12.sp
                 )
             }
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "VortexPlayer",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = VortexTextPrimary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = VortexCyan.copy(alpha = 0.18f)
-                    ) {
-                        Text(
-                            text = "PRO",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = VortexCyan,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (activeTab == HomeTab.LIBRARY) {
+                    IconButton(onClick = onRefresh) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Muat ulang",
+                            tint = VortexTextSecondary,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
-                Text(
-                    text = "libmpv + FFmpeg • All-Format Engine • $videoCount local videos",
-                    color = VortexTextSecondary,
-                    fontSize = 11.sp
-                )
+                Surface(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onEditProfile),
+                    shape = CircleShape,
+                    color = VortexSurfaceElevated,
+                    border = BorderStroke(0.5.dp, VortexOutline)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val initial = profile.displayName.trim().firstOrNull()?.uppercaseChar()
+                        if (initial != null) {
+                            Text(
+                                text = initial.toString(),
+                                color = VortexCyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Person,
+                                contentDescription = "Profil",
+                                tint = VortexTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
-        if (activeTab == HomeTab.LIBRARY) {
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = VortexCyan)
-            }
-        }
+        HorizontalDivider(thickness = 0.5.dp, color = VortexOutline.copy(alpha = 0.6f))
     }
 }
 
@@ -324,7 +337,7 @@ private fun LibraryTabContent(
     hasStoragePermission: Boolean,
     onRequestPermission: () -> Unit,
     onPickAnyFile: () -> Unit,
-    onPlayVideo: (String, String, String, Boolean) -> Unit
+    onPlayPlaylist: (List<PlaylistEntry>, Int) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showFolders by remember { mutableStateOf(false) }
@@ -348,50 +361,68 @@ private fun LibraryTabContent(
         }
     }
 
-    val context = LocalContext.current
+    val currentPlaylist = remember(filteredVideos) {
+        filteredVideos.map {
+            PlaylistEntry(
+                uriString = it.uriString,
+                title = it.title,
+                extension = it.extension,
+                isStream = false
+            )
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (!hasStoragePermission) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                colors = CardDefaults.cardColors(containerColor = VortexSurfaceElevated),
-                border = androidx.compose.foundation.BorderStroke(1.dp, VortexCyan.copy(alpha = 0.5f))
+                shape = RoundedCornerShape(14.dp),
+                color = VortexSurface,
+                border = BorderStroke(0.5.dp, VortexOutline)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Grant Media Access to Auto-Scan All Videos",
+                        text = "Izinkan akses media",
                         color = VortexTextPrimary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
                     )
                     Text(
-                        text = "Allow storage access to scan MP4, MKV, AVI, FLV, WMV, TS, RMVB, VOB, MOV & 35+ formats automatically — or tap 'Open Any File' below.",
+                        text = "Diperlukan untuk menampilkan daftar video di perangkat secara otomatis, atau gunakan tombol Buka File.",
                         color = VortexTextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onRequestPermission,
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = VortexCyan, contentColor = VortexObsidian)
                         ) {
-                            Text("Grant Permission", fontWeight = FontWeight.Bold)
+                            Text("Izinkan", fontWeight = FontWeight.Medium)
                         }
-                        OutlinedButton(onClick = onPickAnyFile) {
-                            Text("Browse Files")
+                        OutlinedButton(
+                            onClick = onPickAnyFile,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.6.dp, VortexOutline)
+                        ) {
+                            Text("Buka File", color = VortexTextPrimary)
                         }
                     }
                 }
             }
         }
 
-        // Search + View Toggle + Sort Row
+        // Search & Sort Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -399,19 +430,19 @@ private fun LibraryTabContent(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Search title, .mkv, .avi, .flv...", fontSize = 13.sp, color = VortexTextMuted) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VortexCyan) },
+                placeholder = { Text("Cari video...", fontSize = 13.sp, color = VortexTextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VortexTextSecondary, modifier = Modifier.size(19.dp)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "Clear", tint = VortexTextSecondary)
+                            Icon(Icons.Rounded.Clear, contentDescription = "Hapus", tint = VortexTextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = VortexCyan,
+                    focusedBorderColor = VortexCyan.copy(alpha = 0.6f),
                     unfocusedBorderColor = VortexOutline,
                     focusedContainerColor = VortexSurface,
                     unfocusedContainerColor = VortexSurface
@@ -419,13 +450,18 @@ private fun LibraryTabContent(
             )
 
             Box {
-                IconButton(
-                    onClick = { sortMenuExpanded = true },
+                Surface(
                     modifier = Modifier
+                        .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(VortexSurfaceElevated)
+                        .clickable { sortMenuExpanded = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = VortexSurface,
+                    border = BorderStroke(0.5.dp, VortexOutline)
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = VortexTextPrimary)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Urutkan", tint = VortexTextSecondary, modifier = Modifier.size(20.dp))
+                    }
                 }
                 DropdownMenu(
                     expanded = sortMenuExpanded,
@@ -437,7 +473,7 @@ private fun LibraryTabContent(
                                 Text(
                                     text = opt.label,
                                     color = if (sortOption == opt) VortexCyan else VortexTextPrimary,
-                                    fontWeight = if (sortOption == opt) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (sortOption == opt) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             onClick = {
@@ -450,7 +486,7 @@ private fun LibraryTabContent(
             }
         }
 
-        // All Videos / Folders Filter Chips
+        // Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -463,29 +499,47 @@ private fun LibraryTabContent(
                     selected = true,
                     onClick = { selectedFolder = null },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(selectedFolder!!.name) },
+                    label = { Text(selectedFolder!!.name, fontWeight = FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VortexViolet.copy(alpha = 0.25f),
-                        selectedLabelColor = VortexViolet
+                        selectedContainerColor = VortexCyan.copy(alpha = 0.14f),
+                        selectedLabelColor = VortexCyan
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = true,
+                        borderColor = VortexOutline,
+                        selectedBorderColor = VortexCyan.copy(alpha = 0.4f)
                     )
                 )
             } else {
                 FilterChip(
                     selected = !showFolders,
                     onClick = { showFolders = false },
-                    label = { Text("All Videos (${videos.size})") },
+                    label = { Text("Semua (${videos.size})", fontWeight = FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VortexCyan.copy(alpha = 0.2f),
+                        selectedContainerColor = VortexCyan.copy(alpha = 0.14f),
                         selectedLabelColor = VortexCyan
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = !showFolders,
+                        borderColor = VortexOutline,
+                        selectedBorderColor = VortexCyan.copy(alpha = 0.4f)
                     )
                 )
                 FilterChip(
                     selected = showFolders,
                     onClick = { showFolders = true },
-                    label = { Text("Folders (${folders.size})") },
+                    label = { Text("Folder (${folders.size})", fontWeight = FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VortexViolet.copy(alpha = 0.22f),
-                        selectedLabelColor = VortexViolet
+                        selectedContainerColor = VortexCyan.copy(alpha = 0.14f),
+                        selectedLabelColor = VortexCyan
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = showFolders,
+                        borderColor = VortexOutline,
+                        selectedBorderColor = VortexCyan.copy(alpha = 0.4f)
                     )
                 )
             }
@@ -494,16 +548,16 @@ private fun LibraryTabContent(
         if (isScanning) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(color = VortexCyan)
-                    Text("Scanning storage for all video extensions...", color = VortexTextSecondary, fontSize = 13.sp)
+                    CircularProgressIndicator(color = VortexCyan, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp))
+                    Text("Memuat daftar video...", color = VortexTextSecondary, fontSize = 13.sp)
                 }
             }
         } else if (showFolders && selectedFolder == null) {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(folders, key = { it.path }) { folder ->
+                itemsIndexed(folders, key = { _, f -> f.path }) { _, folder ->
                     FolderCard(folder = folder, onClick = { selectedFolder = folder })
                 }
             }
@@ -511,12 +565,12 @@ private fun LibraryTabContent(
             Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(56.dp))
-                    Text("No videos found yet", color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(44.dp))
+                    Text("Belum ada video", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
                     Text(
-                        text = "Tap 'Open Any File' to pick any MKV, MP4, AVI, FLV, RMVB, TS, WMV, MOV, VOB or switch to the Streams tab to test 4K HLS streams!",
+                        text = "Tekan Buka File untuk memilih video dari penyimpanan, atau buka tab Stream.",
                         color = VortexTextSecondary,
                         fontSize = 13.sp
                     )
@@ -524,14 +578,14 @@ private fun LibraryTabContent(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filteredVideos, key = { "${it.id}_${it.uriString}" }) { item ->
+                itemsIndexed(filteredVideos, key = { _, item -> "${item.id}_${item.uriString}" }) { index, item ->
                     VideoItemCard(
                         item = item,
                         history = historyByUri[item.uriString],
-                        onClick = { onPlayVideo(item.uriString, item.title, item.extension, false) }
+                        onClick = { onPlayPlaylist(currentPlaylist, index) }
                     )
                 }
             }
@@ -544,10 +598,11 @@ private fun FolderCard(folder: VideoFolder, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
         color = VortexSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+        border = BorderStroke(0.5.dp, VortexOutline.copy(alpha = 0.7f))
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -556,17 +611,17 @@ private fun FolderCard(folder: VideoFolder, onClick: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(VortexViolet.copy(alpha = 0.18f)),
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(VortexSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = VortexViolet, modifier = Modifier.size(28.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = VortexCyan, modifier = Modifier.size(22.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(folder.name, color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(folder.name, color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = "${folder.videoCount} videos • ${formatFileSize(folder.totalSizeBytes)}",
+                    text = "${folder.videoCount} video • ${formatFileSize(folder.totalSizeBytes)}",
                     color = VortexTextSecondary,
                     fontSize = 12.sp
                 )
@@ -591,27 +646,23 @@ private fun VideoItemCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
         color = VortexSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+        border = BorderStroke(0.5.dp, VortexOutline.copy(alpha = 0.65f))
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Thumbnail + Extension Badge + Duration
             Box(
                 modifier = Modifier
-                    .width(124.dp)
-                    .height(74.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(VortexSurfaceElevated, VortexSurfaceHighlight)
-                        )
-                    )
+                    .width(116.dp)
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(VortexSurfaceElevated)
             ) {
                 if (thumbnail != null) {
                     Image(
@@ -622,56 +673,37 @@ private fun VideoItemCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.PlayCircleFilled,
+                        imageVector = Icons.Rounded.PlayCircleOutline,
                         contentDescription = null,
-                        tint = VortexCyan.copy(alpha = 0.65f),
-                        modifier = Modifier.align(Alignment.Center).size(32.dp)
+                        tint = VortexTextMuted,
+                        modifier = Modifier.align(Alignment.Center).size(28.dp)
                     )
                 }
 
-                // Extension Pill top-left
-                Surface(
-                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp),
-                    shape = RoundedCornerShape(5.dp),
-                    color = VortexObsidian.copy(alpha = 0.85f)
-                ) {
-                    Text(
-                        text = item.extension.uppercase(Locale.US),
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        color = VortexCyan,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp
-                    )
-                }
-
-                // Duration Pill bottom-right
                 if (item.durationMs > 0L) {
                     Surface(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
-                        shape = RoundedCornerShape(5.dp),
-                        color = Color.Black.copy(alpha = 0.8f)
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        color = Color.Black.copy(alpha = 0.7f)
                     ) {
                         Text(
                             text = formatTimeSec(item.durationMs / 1000.0),
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            color = Color.White,
-                            fontFamily = FontFamily.Monospace,
+                            color = VortexTextPrimary,
                             fontSize = 10.sp
                         )
                     }
                 }
 
-                // Resume Progress Bar
                 if (history != null && history.progress > 0.02f) {
                     LinearProgressIndicator(
                         progress = { history.progress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(3.dp)
+                            .height(2.5.dp)
                             .align(Alignment.BottomCenter),
                         color = VortexCyan,
-                        trackColor = Color.White.copy(alpha = 0.25f)
+                        trackColor = Color.White.copy(alpha = 0.2f)
                     )
                 }
             }
@@ -683,43 +715,30 @@ private fun VideoItemCard(
                 Text(
                     text = item.title,
                     color = VortexTextPrimary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     fontSize = 14.sp,
+                    lineHeight = 19.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (item.resolutionLabel.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = VortexViolet.copy(alpha = 0.2f)
-                        ) {
-                            Text(
-                                text = item.resolutionLabel,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                color = VortexViolet,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                Text(
+                    text = buildString {
+                        append(item.extension.uppercase(Locale.US))
+                        if (item.resolutionLabel.isNotBlank()) {
+                            append(" • ")
+                            append(item.resolutionLabel)
                         }
-                    }
-                    Text(
-                        text = buildString {
-                            append(formatFileSize(item.sizeBytes))
-                            if (item.folderName.isNotBlank()) {
-                                if (isNotEmpty()) append(" • ")
-                                append(item.folderName)
-                            }
-                        },
-                        color = VortexTextSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                        val size = formatFileSize(item.sizeBytes)
+                        if (size.isNotBlank()) {
+                            append(" • ")
+                            append(size)
+                        }
+                    },
+                    color = VortexTextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             IconButton(
@@ -734,9 +753,9 @@ private fun VideoItemCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Share,
-                    contentDescription = "Share video",
-                    tint = VortexCyan,
-                    modifier = Modifier.size(20.dp)
+                    contentDescription = "Bagikan",
+                    tint = VortexTextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -746,7 +765,7 @@ private fun VideoItemCard(
 @Composable
 private fun StreamsTabContent(
     streams: List<SavedStream>,
-    onPlayStream: (name: String, url: String) -> Unit,
+    onPlayStream: (List<PlaylistEntry>, Int) -> Unit,
     onSaveStream: (name: String, url: String) -> Unit,
     onDeleteStream: (id: String) -> Unit
 ) {
@@ -754,24 +773,35 @@ private fun StreamsTabContent(
     var streamName by remember { mutableStateOf("") }
     val context = LocalContext.current
 
+    val streamPlaylist = remember(streams) {
+        streams.map {
+            PlaylistEntry(
+                uriString = it.url,
+                title = it.name,
+                extension = it.protocol,
+                isStream = true
+            )
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = VortexSurface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline),
-                shape = RoundedCornerShape(18.dp)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = VortexSurface,
+                border = BorderStroke(0.5.dp, VortexOutline)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Network Stream & IPTV Player", color = VortexTextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Putar Tautan Stream", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
                     Text(
-                        text = "Supports HLS (.m3u8), DASH (.mpd), RTSP, RTMP, HTTP/HTTPS, UDP, RTP, SMB & FTP streams.",
+                        text = "Mendukung HLS (.m3u8), DASH (.mpd), RTSP, RTMP, dan tautan video langsung.",
                         color = VortexTextSecondary,
                         fontSize = 12.sp
                     )
@@ -779,45 +809,57 @@ private fun StreamsTabContent(
                         value = streamUrl,
                         onValueChange = { streamUrl = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("https://...m3u8  or  rtsp://...", fontSize = 13.sp, color = VortexTextMuted) },
+                        placeholder = { Text("https://...m3u8 atau rtsp://...", fontSize = 13.sp, color = VortexTextMuted) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VortexCyan.copy(alpha = 0.65f),
+                            unfocusedBorderColor = VortexOutline
+                        )
                     )
                     OutlinedTextField(
                         value = streamName,
                         onValueChange = { streamName = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Optional stream label (e.g. Cinema 4K)", fontSize = 13.sp, color = VortexTextMuted) },
+                        placeholder = { Text("Nama stream (opsional)", fontSize = 13.sp, color = VortexTextMuted) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VortexCyan.copy(alpha = 0.65f),
+                            unfocusedBorderColor = VortexOutline
+                        )
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             modifier = Modifier.weight(1f),
                             enabled = streamUrl.trim().isNotEmpty(),
+                            shape = RoundedCornerShape(10.dp),
                             onClick = {
                                 val u = streamUrl.trim()
-                                val n = streamName.trim().ifBlank { "Network Stream" }
+                                val n = streamName.trim().ifBlank { "Stream" }
                                 onSaveStream(n, u)
-                                onPlayStream(n, u)
+                                val entry = PlaylistEntry(u, n, SupportedFormats.detectProtocol(u), isStream = true)
+                                onPlayStream(listOf(entry), 0)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = VortexCyan, contentColor = VortexObsidian)
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Play Stream", fontWeight = FontWeight.Bold)
+                            Text("Putar", fontWeight = FontWeight.Medium)
                         }
                         OutlinedButton(
                             enabled = streamUrl.trim().isNotEmpty(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.6.dp, VortexOutline),
                             onClick = {
                                 onSaveStream(streamName, streamUrl)
                                 streamUrl = ""
                                 streamName = ""
                             }
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp), tint = VortexTextPrimary)
                             Spacer(Modifier.width(4.dp))
-                            Text("Save")
+                            Text("Simpan", color = VortexTextPrimary)
                         }
                     }
                 }
@@ -826,52 +868,50 @@ private fun StreamsTabContent(
 
         item {
             Text(
-                text = "Saved & Demo Streams",
+                text = "Tersimpan",
                 color = VortexTextSecondary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
 
-        items(streams, key = { it.id }) { stream ->
+        itemsIndexed(streams, key = { _, s -> s.id }) { index, stream ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onPlayStream(stream.name, stream.url) },
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onPlayStream(streamPlaylist, index) },
+                shape = RoundedCornerShape(12.dp),
                 color = VortexSurface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+                border = BorderStroke(0.5.dp, VortexOutline.copy(alpha = 0.7f))
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = VortexCyan.copy(alpha = 0.16f)
+                        shape = RoundedCornerShape(8.dp),
+                        color = VortexSurfaceElevated
                     ) {
                         Text(
                             text = stream.protocol,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             color = VortexCyan,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(stream.name, color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stream.name, color = VortexTextPrimary, fontWeight = FontWeight.Normal, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stream.url, color = VortexTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = {
                         ShareHelper.shareMedia(context, stream.url, stream.name, isStream = true)
                     }) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share stream", tint = VortexCyan, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = "Bagikan", tint = VortexTextSecondary, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = { onDeleteStream(stream.id) }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = VortexTextMuted)
+                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = VortexTextMuted, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -882,22 +922,33 @@ private fun StreamsTabContent(
 @Composable
 private fun HistoryTabContent(
     history: List<WatchHistoryEntry>,
-    onResume: (WatchHistoryEntry) -> Unit,
+    onResumeAt: (List<PlaylistEntry>, Int) -> Unit,
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
     if (history.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.History, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(52.dp))
-                Text("No watch history yet", color = VortexTextPrimary, fontWeight = FontWeight.SemiBold)
-                Text("Your playback positions are saved automatically so you can resume anytime.", color = VortexTextSecondary, fontSize = 12.sp)
+                Icon(Icons.Rounded.History, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(44.dp))
+                Text("Belum ada riwayat tontonan", color = VortexTextPrimary, fontWeight = FontWeight.Medium)
+                Text("Posisi pemutaran tersimpan otomatis agar bisa dilanjutkan kapan saja.", color = VortexTextSecondary, fontSize = 12.sp)
             }
         }
         return
     }
 
     val context = LocalContext.current
+    val historyPlaylist = remember(history) {
+        history.map {
+            PlaylistEntry(
+                uriString = it.uriString,
+                title = it.title,
+                extension = it.extension,
+                isStream = it.isStream
+            )
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -906,48 +957,54 @@ private fun HistoryTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Continue Watching (${history.size})", color = VortexTextPrimary, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = onClearAll) {
-                Text("Clear All", color = VortexRed, fontSize = 12.sp)
-            }
+            Text("Lanjutkan Menonton (${history.size})", color = VortexTextSecondary, fontSize = 13.sp)
+            Text(
+                text = "Hapus semua",
+                color = VortexRed,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onClearAll)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
         }
 
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(history, key = { it.uriString }) { entry ->
+            itemsIndexed(history, key = { _, e -> e.uriString }) { index, entry ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onResume(entry) },
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onResumeAt(historyPlaylist, index) },
+                    shape = RoundedCornerShape(12.dp),
                     color = VortexSurface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+                    border = BorderStroke(0.5.dp, VortexOutline.copy(alpha = 0.7f))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(entry.title, color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(entry.title, color = VortexTextPrimary, fontWeight = FontWeight.Normal, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = "${entry.extension.uppercase(Locale.US)} • Resume at ${formatTimeSec(entry.positionSec)} / ${formatTimeSec(entry.durationSec)}",
-                                    color = VortexCyan,
-                                    fontFamily = FontFamily.Monospace,
+                                    text = "${entry.extension.uppercase(Locale.US)} • ${formatTimeSec(entry.positionSec)} / ${formatTimeSec(entry.durationSec)}",
+                                    color = VortexTextSecondary,
                                     fontSize = 11.sp
                                 )
                             }
                             IconButton(onClick = {
                                 ShareHelper.shareMedia(context, entry.uriString, entry.title, entry.isStream)
                             }) {
-                                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = VortexCyan, modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.Share, contentDescription = "Bagikan", tint = VortexTextSecondary, modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = { onRemove(entry.uriString) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = VortexTextMuted)
+                                Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = VortexTextMuted, modifier = Modifier.size(18.dp))
                             }
                         }
                         LinearProgressIndicator(
                             progress = { entry.progress },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(3.dp)),
                             color = VortexCyan,
                             trackColor = VortexSurfaceHighlight
                         )
@@ -958,43 +1015,85 @@ private fun HistoryTabContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProSettingsTabContent(
+private fun SettingsTabContent(
     settings: AppSettings,
-    onUpdate: ((AppSettings) -> AppSettings) -> Unit
+    profile: UserProfile,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onEditProfile: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Vortex Engine Preferences", color = VortexTextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        // User Profile Card (Location, Gender, Age)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = VortexSurface,
+            border = BorderStroke(0.5.dp, VortexOutline)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Profil Pengguna", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Ubah",
+                            color = VortexCyan,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable(onClick = onEditProfile)
+                        )
+                        Text(
+                            text = "Keluar",
+                            color = VortexRed,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable(onClick = onSignOut)
+                        )
+                    }
+                }
+                val summaryLines = listOfNotNull(
+                    profile.displayName.takeIf { it.isNotBlank() }?.let { "Nama: $it" },
+                    profile.gender?.let { "Jenis kelamin: ${it.label}" },
+                    profile.age?.let { "Umur: $it tahun" },
+                    profile.location.takeIf { it.isNotBlank() }?.let { "Lokasi: $it" }
+                )
+                summaryLines.forEach { line ->
+                    Text(line, color = VortexTextSecondary, fontSize = 13.sp)
+                }
+            }
+        }
 
         // Default Decoder
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = VortexSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+            border = BorderStroke(0.5.dp, VortexOutline)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Default Video Decoder", color = VortexTextPrimary, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Decoder Video", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
                 DecoderMode.entries.forEach { mode ->
                     val selected = settings.defaultDecoder == mode
-                    Row(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) VortexCyan.copy(alpha = 0.16f) else VortexSurfaceElevated)
-                            .border(1.dp, if (selected) VortexCyan else Color.Transparent, RoundedCornerShape(12.dp))
-                            .clickable { onUpdate { it.copy(defaultDecoder = mode) } }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onUpdate { it.copy(defaultDecoder = mode) } },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) VortexCyan.copy(alpha = 0.14f) else VortexSurfaceElevated.copy(alpha = 0.5f),
+                        border = BorderStroke(
+                            width = if (selected) 0.8.dp else 0.5.dp,
+                            color = if (selected) VortexCyan.copy(alpha = 0.55f) else Color.Transparent
+                        )
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(mode.label, color = if (selected) VortexCyan else VortexTextPrimary, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(mode.label, color = if (selected) VortexCyan else VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                             Text(mode.description, color = VortexTextSecondary, fontSize = 11.sp)
                         }
                     }
@@ -1004,54 +1103,53 @@ private fun ProSettingsTabContent(
 
         // Playback Toggles
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = VortexSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, VortexOutline)
+            border = BorderStroke(0.5.dp, VortexOutline)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingSwitchRow(
-                    title = "Auto-Resume Playback",
-                    subtitle = "Continue from exact last watched timestamp",
+                    title = "Lanjutkan otomatis",
+                    subtitle = "Mulai dari posisi terakhir yang ditonton",
                     checked = settings.autoResume,
                     onCheckedChange = { v -> onUpdate { it.copy(autoResume = v) } }
                 )
-                HorizontalDivider(color = VortexOutline)
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
                 SettingSwitchRow(
-                    title = "Auto Picture-in-Picture (PiP)",
-                    subtitle = "Automatically shrink video into floating window on Home press",
+                    title = "Picture-in-Picture otomatis",
+                    subtitle = "Kecilkan video saat keluar ke layar utama",
                     checked = settings.autoEnterPip,
                     onCheckedChange = { v -> onUpdate { it.copy(autoEnterPip = v) } }
                 )
-                HorizontalDivider(color = VortexOutline)
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
                 SettingSwitchRow(
-                    title = "Background Audio Mode by Default",
-                    subtitle = "Keep audio running when screen turns off",
+                    title = "Audio latar belakang",
+                    subtitle = "Tetap putar suara saat layar dimatikan",
                     checked = settings.defaultBackgroundAudio,
                     onCheckedChange = { v -> onUpdate { it.copy(defaultBackgroundAudio = v) } }
                 )
-                HorizontalDivider(color = VortexOutline)
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
                 SettingSwitchRow(
-                    title = "GPU Debanding by Default",
-                    subtitle = "Smooths 8-bit gradient banding automatically",
+                    title = "Haluskan gradasi warna (Deband)",
+                    subtitle = "Mengurangi garis banding pada video terkompresi",
                     checked = settings.hardwareDeband,
                     onCheckedChange = { v -> onUpdate { it.copy(hardwareDeband = v) } }
                 )
-                HorizontalDivider(color = VortexOutline)
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
 
                 Text(
-                    text = "Double-Tap Seek Step: ${settings.doubleTapSeekSec} seconds",
+                    text = "Loncatan ketuk ganda: ${settings.doubleTapSeekSec} detik",
                     color = VortexTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 13.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 10, 15, 30).forEach { sec ->
                         FilterChip(
                             selected = settings.doubleTapSeekSec == sec,
                             onClick = { onUpdate { it.copy(doubleTapSeekSec = sec) } },
-                            label = { Text("${sec}s") },
+                            label = { Text("${sec}s", fontWeight = FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = VortexCyan.copy(alpha = 0.2f),
+                                selectedContainerColor = VortexCyan.copy(alpha = 0.14f),
                                 selectedLabelColor = VortexCyan
                             )
                         )
@@ -1059,10 +1157,9 @@ private fun ProSettingsTabContent(
                 }
 
                 Text(
-                    text = "Default Subtitle Scale: ${(settings.defaultSubScale * 100).roundToInt()}%",
+                    text = "Ukuran subtitle bawaan: ${(settings.defaultSubScale * 100).roundToInt()}%",
                     color = VortexTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 13.sp
                 )
                 Slider(
                     value = settings.defaultSubScale,
@@ -1073,56 +1170,20 @@ private fun ProSettingsTabContent(
             }
         }
 
-        // Supported Formats Showcase
+        // Quiet About Card
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = VortexSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, VortexCyan.copy(alpha = 0.35f))
+            border = BorderStroke(0.5.dp, VortexOutline)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Universal Format Matrix (libmpv + FFmpeg)", color = VortexCyan, fontWeight = FontWeight.Bold)
-                Text("Video Containers (${SupportedFormats.VIDEO_EXTENSIONS.size}+)", color = VortexTextSecondary, fontSize = 12.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SupportedFormats.VIDEO_EXTENSIONS.sorted().forEach { ext ->
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = VortexSurfaceElevated
-                        ) {
-                            Text(
-                                text = ".${ext.uppercase(Locale.US)}",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                color = VortexTextPrimary,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                }
-                Text("Subtitles & Streaming Protocols", color = VortexTextSecondary, fontSize = 12.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SupportedFormats.SUBTITLE_EXTENSIONS.sorted().forEach { ext ->
-                        Surface(shape = RoundedCornerShape(6.dp), color = VortexViolet.copy(alpha = 0.2f)) {
-                            Text(
-                                text = ".${ext.uppercase(Locale.US)}",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                color = VortexViolet,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                    SupportedFormats.STREAM_PROTOCOLS.forEach { proto ->
-                        Surface(shape = RoundedCornerShape(6.dp), color = VortexEmerald.copy(alpha = 0.16f)) {
-                            Text(
-                                text = proto,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                color = VortexEmerald,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                }
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Tentang Vortex", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text(
+                    text = "Mendukung ${SupportedFormats.VIDEO_EXTENSIONS.size}+ format video, subtitle ganda, dan streaming jaringan. Geser kiri/kanan di pemutar untuk pindah video.",
+                    color = VortexTextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
             }
         }
     }
@@ -1141,7 +1202,7 @@ private fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(title, color = VortexTextPrimary, fontWeight = FontWeight.Normal, fontSize = 14.sp)
             Text(subtitle, color = VortexTextSecondary, fontSize = 11.sp)
         }
         Switch(

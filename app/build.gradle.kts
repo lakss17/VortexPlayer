@@ -8,17 +8,49 @@ plugins {
 
 android {
   namespace = "com.vortex.player"
-  compileSdk = 37
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.vortex.player"
     minSdk = 26
-    targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.2"
+    targetSdk = 35
+    versionCode = 4
+    versionName = "1.0.3"
 
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+  }
+
+  val releaseStorePath = providers.environmentVariable("VORTEX_KEYSTORE_PATH")
+    .orElse(providers.gradleProperty("VORTEX_KEYSTORE_PATH"))
+    .orNull
+  val releaseStorePassword = providers.environmentVariable("VORTEX_KEYSTORE_PASSWORD")
+    .orElse(providers.gradleProperty("VORTEX_KEYSTORE_PASSWORD"))
+    .orNull
+  val releaseKeyAlias = providers.environmentVariable("VORTEX_KEY_ALIAS")
+    .orElse(providers.gradleProperty("VORTEX_KEY_ALIAS"))
+    .orNull
+  val releaseKeyPassword = providers.environmentVariable("VORTEX_KEY_PASSWORD")
+    .orElse(providers.gradleProperty("VORTEX_KEY_PASSWORD"))
+    .orNull
+  val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStorePath).exists()
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = file(releaseStorePath!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+        enableV1Signing = true
+        enableV2Signing = true
+        enableV3Signing = true
+      }
     }
   }
 
@@ -26,7 +58,11 @@ android {
     release {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("release")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
 

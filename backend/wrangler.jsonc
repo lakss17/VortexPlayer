@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vortex-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-30",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vortex-db",
+      "database_id": "19c73a4f-cf5f-416d-8bd2-f2a7fff7ccc1"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "SENDER_EMAIL": "vortex@loogas.id",
+    "SENDER_NAME": "Vortex"
+  },
+  "routes": [
+    {
+      "pattern": "vortex-api.loogas.id",
+      "custom_domain": true
+    }
+  ]
+}

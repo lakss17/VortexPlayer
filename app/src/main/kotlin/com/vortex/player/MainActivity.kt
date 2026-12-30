@@ -30,6 +30,7 @@ import com.vortex.player.ui.VortexHomeScreen
 import com.vortex.player.ui.VortexLoginScreen
 import com.vortex.player.ui.theme.VortexPlayerTheme
 import com.vortex.player.utils.LocationHelper
+import com.vortex.player.utils.VortexApiClient
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -76,6 +77,15 @@ class MainActivity : ComponentActivity() {
                                 latitude = detected.latitude,
                                 longitude = detected.longitude
                             )
+                            val email = prefs.userProfile.value.email
+                            if (email.isNotBlank()) {
+                                VortexApiClient.syncLocation(
+                                    email = email,
+                                    location = detected.label,
+                                    latitude = detected.latitude,
+                                    longitude = detected.longitude
+                                )
+                            }
                         }
                     }
                 }

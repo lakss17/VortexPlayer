@@ -85,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vortex.player.BuildConfig
 import com.vortex.player.data.AppSettings
 import com.vortex.player.data.DecoderMode
 import com.vortex.player.data.PlaylistEntry
@@ -136,7 +137,6 @@ fun VortexHomeScreen(
     onRequestPermission: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onPickAnyFile: () -> Unit,
-    onEditProfile: () -> Unit,
     onPlayPlaylist: (playlist: List<PlaylistEntry>, startIndex: Int) -> Unit
 ) {
     var activeTab by remember { mutableStateOf(HomeTab.LIBRARY) }
@@ -202,7 +202,7 @@ fun VortexHomeScreen(
                 activeTab = activeTab,
                 profile = profile,
                 onRefresh = onRefreshLibrary,
-                onEditProfile = onEditProfile
+                onOpenSettings = { activeTab = HomeTab.SETTINGS }
             )
 
             when (activeTab) {
@@ -235,7 +235,6 @@ fun VortexHomeScreen(
                     settings = settings,
                     profile = profile,
                     onUpdate = { transform -> prefs.updateSettings(transform) },
-                    onEditProfile = onEditProfile,
                     onSignOut = { prefs.signOutProfile() }
                 )
             }
@@ -249,7 +248,7 @@ private fun CalmTopHeader(
     activeTab: HomeTab,
     profile: UserProfile,
     onRefresh: () -> Unit,
-    onEditProfile: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     Column {
         Row(
@@ -298,7 +297,7 @@ private fun CalmTopHeader(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onEditProfile),
+                        .clickable(onClick = onOpenSettings),
                     shape = CircleShape,
                     color = VortexSurfaceElevated,
                     border = BorderStroke(0.5.dp, VortexOutline)
@@ -1020,9 +1019,9 @@ private fun SettingsTabContent(
     settings: AppSettings,
     profile: UserProfile,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
-    onEditProfile: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1030,43 +1029,38 @@ private fun SettingsTabContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // User Profile Card (Location, Gender, Age)
+        // Account Card
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = VortexSurface,
             border = BorderStroke(0.5.dp, VortexOutline)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Profil Pengguna", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "Ubah",
-                            color = VortexCyan,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable(onClick = onEditProfile)
-                        )
-                        Text(
-                            text = "Keluar",
-                            color = VortexRed,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable(onClick = onSignOut)
-                        )
-                    }
+                    Text("Akun", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                    Text(
+                        text = "Keluar",
+                        color = VortexRed,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onSignOut)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
                 }
-                val summaryLines = listOfNotNull(
-                    profile.email.takeIf { it.isNotBlank() }?.let { "Akun Google: $it" },
-                    profile.displayName.takeIf { it.isNotBlank() }?.let { "Nama: $it" },
-                    profile.gender?.let { "Jenis kelamin: ${it.label}" },
-                    profile.age?.let { "Umur: $it tahun" },
-                    profile.location.takeIf { it.isNotBlank() }?.let { "Lokasi: $it" }
-                )
-                summaryLines.forEach { line ->
-                    Text(line, color = VortexTextSecondary, fontSize = 13.sp)
+                if (profile.displayName.isNotBlank()) {
+                    Text(profile.displayName, color = VortexTextPrimary, fontSize = 14.sp)
+                }
+                if (profile.email.isNotBlank()) {
+                    val badge = if (profile.authProvider == "google") "Google" else "Email"
+                    Text("${profile.email} • $badge", color = VortexTextSecondary, fontSize = 12.sp)
+                }
+                if (profile.location.isNotBlank()) {
+                    Text("Wilayah: ${profile.location}", color = VortexTextMuted, fontSize = 11.sp)
                 }
             }
         }
@@ -1171,19 +1165,39 @@ private fun SettingsTabContent(
             }
         }
 
-        // Quiet About Card
+        // Support & About Card
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = VortexSurface,
             border = BorderStroke(0.5.dp, VortexOutline)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Tentang Vortex", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bantuan & Dukungan", color = VortexTextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 Text(
-                    text = "Mendukung ${SupportedFormats.VIDEO_EXTENSIONS.size}+ format video, subtitle ganda, dan streaming jaringan. Geser kiri/kanan di pemutar untuk pindah video.",
+                    text = "Ada kendala atau masukan? Hubungi tim kami melalui email support resmi aplikasi.",
                     color = VortexTextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(VortexSurfaceElevated.copy(alpha = 0.6f))
+                        .clickable { openSupportEmail(context) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(BuildConfig.SUPPORT_EMAIL, color = VortexCyan, fontSize = 13.sp)
+                    Text("Kirim email", color = VortexTextSecondary, fontSize = 12.sp)
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = VortexOutline)
+                Text(
+                    text = "Vortex v${BuildConfig.VERSION_NAME} • Mendukung ${SupportedFormats.VIDEO_EXTENSIONS.size}+ format video. Geser kiri/kanan di pemutar untuk pindah video.",
+                    color = VortexTextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
                 )
             }
         }

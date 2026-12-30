@@ -5,6 +5,7 @@ import com.vortex.player.data.EqPreset
 import com.vortex.player.data.SupportedFormats
 import com.vortex.player.data.UserGender
 import com.vortex.player.data.UserProfile
+import com.vortex.player.data.VortexPreferences
 import com.vortex.player.data.WatchHistoryEntry
 import com.vortex.player.data.formatDeltaSec
 import com.vortex.player.data.formatFileSize
@@ -93,5 +94,9 @@ class VortexPlayerUnitTest {
         assertEquals("male", young.gender?.adCode)
         assertEquals("google", young.authProvider)
         assertEquals("user@gmail.com", young.email)
+        val hash1 = VortexPreferences.hashPassword("secret123")
+        val hash2 = VortexPreferences.hashPassword("secret123")
+        assertEquals(64, hash1.length)
+        assertEquals(hash1, hash2)
     }
 }

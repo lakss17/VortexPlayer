@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.util.UUID
 
 class VortexPreferences(context: Context) {
@@ -60,14 +61,30 @@ class VortexPreferences(context: Context) {
     }
 
     fun saveUserProfile(profile: UserProfile) {
+        val current = _userProfile.value
         val stamped = profile.copy(
             displayName = profile.displayName.trim(),
-            location = profile.location.trim(),
+            email = profile.email.trim().lowercase(),
+            location = profile.location.trim().ifBlank { current.location },
+            latitude = profile.latitude ?: current.latitude,
+            longitude = profile.longitude ?: current.longitude,
             isLoggedIn = true,
             updatedAtMs = System.currentTimeMillis()
         )
         _userProfile.value = stamped
         prefs.edit().putString(KEY_USER_PROFILE, json.encodeToString(stamped)).apply()
+    }
+
+    fun updateDetectedLocation(locationLabel: String, latitude: Double, longitude: Double) {
+        val current = _userProfile.value
+        val updated = current.copy(
+            location = locationLabel.trim(),
+            latitude = latitude,
+            longitude = longitude,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        _userProfile.value = updated
+        prefs.edit().putString(KEY_USER_PROFILE, json.encodeToString(updated)).apply()
     }
 
     fun signOutProfile() {
@@ -183,5 +200,10 @@ class VortexPreferences(context: Context) {
         private const val KEY_STREAMS = "saved_streams_v1"
         private const val KEY_SETTINGS = "app_settings_v1"
         private const val KEY_USER_PROFILE = "user_profile_v1"
+
+        fun hashPassword(raw: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
     }
 }

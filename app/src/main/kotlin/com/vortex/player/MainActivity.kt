@@ -29,6 +29,7 @@ import com.vortex.player.player.PlayerActivity
 import com.vortex.player.ui.VortexHomeScreen
 import com.vortex.player.ui.VortexLoginScreen
 import com.vortex.player.ui.theme.VortexPlayerTheme
+import com.vortex.player.utils.LocationHelper
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -47,9 +48,10 @@ class MainActivity : ComponentActivity() {
             VortexPlayerTheme {
                 val scope = rememberCoroutineScope()
                 val userProfile by prefs.userProfile.collectAsState()
-                var editingProfile by remember { mutableStateOf(false) }
 
                 var hasPermission by remember { mutableStateOf(checkMediaPermission()) }
+                var hasLocationPermission by remember { mutableStateOf(checkLocationPermission()) }
+                var permissionsRequestedOnce by remember { mutableStateOf(false) }
                 var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
                 var folders by remember { mutableStateOf<List<VideoFolder>>(emptyList()) }
                 var isScanning by remember { mutableStateOf(false) }
@@ -64,11 +66,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun refreshLocationSilently() {
+                    if (!checkLocationPermission()) return
+                    scope.launch {
+                        val detected = LocationHelper.detectCityLocation(this@MainActivity)
+                        if (detected != null) {
+                            prefs.updateDetectedLocation(
+                                locationLabel = detected.label,
+                                latitude = detected.latitude,
+                                longitude = detected.longitude
+                            )
+                        }
+                    }
+                }
+
                 val permissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestMultiplePermissions()
                 ) { results ->
-                    hasPermission = results.values.any { it } || checkMediaPermission()
+                    hasPermission = checkMediaPermission() || results.entries.any {
+                        it.key != Manifest.permission.ACCESS_COARSE_LOCATION && it.value
+                    }
+                    hasLocationPermission = checkLocationPermission()
                     if (hasPermission) scanLibrary()
+                    if (hasLocationPermission) refreshLocationSilently()
                 }
 
                 val anyFilePicker = rememberLauncherForActivityResult(
@@ -89,25 +109,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (!userProfile.isLoggedIn || editingProfile) {
+                if (!userProfile.isLoggedIn) {
                     VortexLoginScreen(
                         initialProfile = userProfile,
-                        isEditMode = editingProfile && userProfile.isLoggedIn,
-                        onSubmit = { saved ->
+                        onSignedIn = { saved ->
                             prefs.saveUserProfile(saved)
-                            editingProfile = false
-                        },
-                        onCancel = if (editingProfile && userProfile.isLoggedIn) {
-                            { editingProfile = false }
-                        } else {
-                            null
                         }
                     )
                 } else {
-                    LaunchedEffect(hasPermission) {
+                    LaunchedEffect(userProfile.isLoggedIn, hasPermission, hasLocationPermission) {
                         if (hasPermission) {
                             scanLibrary()
-                        } else {
+                        }
+                        if (hasLocationPermission && userProfile.location.isBlank()) {
+                            refreshLocationSilently()
+                        }
+                        if (!permissionsRequestedOnce && (!hasPermission || !hasLocationPermission)) {
+                            permissionsRequestedOnce = true
                             permissionLauncher.launch(requiredPermissions())
                         }
                     }
@@ -121,7 +139,6 @@ class MainActivity : ComponentActivity() {
                         onRequestPermission = { permissionLauncher.launch(requiredPermissions()) },
                         onRefreshLibrary = { scanLibrary() },
                         onPickAnyFile = { anyFilePicker.launch(arrayOf("*/*")) },
-                        onEditProfile = { editingProfile = true },
                         onPlayPlaylist = { playlist, startIndex ->
                             launchPlayer(playlist, startIndex)
                         }
@@ -148,9 +165,13 @@ class MainActivity : ComponentActivity() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.POST_NOTIFICATIONS
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.ACCESS_COARSE_LOCATION
             )
-            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            else -> arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
         }
     }
 
@@ -162,5 +183,12 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
         }
+    }
+
+    private fun checkLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
     }
 }

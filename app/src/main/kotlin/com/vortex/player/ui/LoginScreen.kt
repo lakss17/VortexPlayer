@@ -1,8 +1,11 @@
 package com.vortex.player.ui
 
-import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -27,16 +30,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -54,14 +59,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import com.vortex.player.data.UserGender
+import com.vortex.player.BuildConfig
 import com.vortex.player.data.UserProfile
+import com.vortex.player.data.VortexPreferences
 import com.vortex.player.ui.theme.VortexCyan
-import com.vortex.player.ui.theme.VortexEmerald
 import com.vortex.player.ui.theme.VortexObsidian
 import com.vortex.player.ui.theme.VortexOutline
 import com.vortex.player.ui.theme.VortexRed
@@ -72,34 +77,24 @@ import com.vortex.player.ui.theme.VortexTextPrimary
 import com.vortex.player.ui.theme.VortexTextSecondary
 import com.vortex.player.utils.GoogleAuthHelper
 import com.vortex.player.utils.GoogleSignInOutcome
-import com.vortex.player.utils.LocationHelper
 import kotlinx.coroutines.launch
 
 @Composable
 fun VortexLoginScreen(
     initialProfile: UserProfile,
-    isEditMode: Boolean = false,
-    onSubmit: (UserProfile) -> Unit,
-    onCancel: (() -> Unit)? = null
+    onSignedIn: (UserProfile) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var displayName by remember { mutableStateOf(initialProfile.displayName) }
-    var googleEmail by remember { mutableStateOf(initialProfile.email) }
-    var authProvider by remember { mutableStateOf(initialProfile.authProvider) }
-    var googleIdToken by remember { mutableStateOf(initialProfile.googleIdToken) }
-    var selectedGender by remember { mutableStateOf(initialProfile.gender) }
-    var ageText by remember { mutableStateOf(initialProfile.age?.toString().orEmpty()) }
-    var locationText by remember { mutableStateOf(initialProfile.location) }
-    var detectedLat by remember { mutableStateOf(initialProfile.latitude) }
-    var detectedLon by remember { mutableStateOf(initialProfile.longitude) }
+    var isRegisterMode by remember { mutableStateOf(false) }
+    var nameInput by remember { mutableStateOf(initialProfile.displayName) }
+    var emailInput by remember { mutableStateOf(initialProfile.email) }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     var isSigningInGoogle by remember { mutableStateOf(false) }
-    var googleStatusHint by remember { mutableStateOf<String?>(null) }
-    var isDetectingLocation by remember { mutableStateOf(false) }
-    var locationHint by remember { mutableStateOf<String?>(null) }
-    var validationError by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val googlePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -108,16 +103,18 @@ fun VortexLoginScreen(
         if (activityResult.resultCode == Activity.RESULT_OK) {
             val parsed = GoogleAuthHelper.extractAccountFromPickerResult(activityResult.data)
             if (parsed != null) {
-                googleEmail = parsed.email
-                authProvider = "google"
-                googleIdToken = parsed.idToken
-                if (displayName.isBlank()) {
-                    displayName = parsed.displayName
-                }
-                googleStatusHint = null
-                validationError = null
+                onSignedIn(
+                    initialProfile.copy(
+                        displayName = parsed.displayName,
+                        email = parsed.email,
+                        authProvider = "google",
+                        googleIdToken = parsed.idToken,
+                        isLoggedIn = true,
+                        updatedAtMs = System.currentTimeMillis()
+                    )
+                )
             } else {
-                googleStatusHint = "Akun Google tidak terbaca. Silakan coba lagi."
+                errorMessage = "Akun Google tidak terbaca. Silakan coba lagi."
             }
         }
     }
@@ -125,24 +122,27 @@ fun VortexLoginScreen(
     fun launchGoogleSignIn() {
         scope.launch {
             isSigningInGoogle = true
-            googleStatusHint = null
+            errorMessage = null
             when (val outcome = GoogleAuthHelper.signInWithCredentialManager(context)) {
                 is GoogleSignInOutcome.Success -> {
                     isSigningInGoogle = false
-                    googleEmail = outcome.result.email
-                    authProvider = "google"
-                    googleIdToken = outcome.result.idToken
-                    if (displayName.isBlank()) {
-                        displayName = outcome.result.displayName
-                    }
-                    validationError = null
+                    onSignedIn(
+                        initialProfile.copy(
+                            displayName = outcome.result.displayName,
+                            email = outcome.result.email,
+                            authProvider = "google",
+                            googleIdToken = outcome.result.idToken,
+                            isLoggedIn = true,
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
                 }
                 is GoogleSignInOutcome.NeedsAccountPickerFallback -> {
                     runCatching {
                         googlePickerLauncher.launch(GoogleAuthHelper.createGoogleAccountPickerIntent())
                     }.onFailure {
                         isSigningInGoogle = false
-                        googleStatusHint = "Tidak ditemukan layanan akun Google di perangkat ini."
+                        errorMessage = "Layanan akun Google tidak tersedia di perangkat ini."
                     }
                 }
                 is GoogleSignInOutcome.Cancelled -> {
@@ -150,57 +150,17 @@ fun VortexLoginScreen(
                 }
                 is GoogleSignInOutcome.Error -> {
                     isSigningInGoogle = false
-                    googleStatusHint = outcome.message
+                    errorMessage = outcome.message
                 }
             }
         }
     }
 
-    fun triggerLocationDetection() {
-        scope.launch {
-            isDetectingLocation = true
-            locationHint = null
-            val detected = LocationHelper.detectCityLocation(context)
-            isDetectingLocation = false
-            if (detected != null) {
-                locationText = detected.label
-                detectedLat = detected.latitude
-                detectedLon = detected.longitude
-                locationHint = "Lokasi terdeteksi otomatis"
-                validationError = null
-            } else {
-                locationHint = "Lokasi belum terbaca. Pastikan GPS/jaringan aktif atau ketik nama kota."
-            }
-        }
-    }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            triggerLocationDetection()
-        } else {
-            locationHint = "Izin lokasi ditolak. Anda bisa mengisi nama kota secara manual."
-        }
-    }
-
-    fun requestOrDetectLocation() {
-        val hasPerm = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasPerm) {
-            triggerLocationDetection()
-        } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
-    }
-
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = VortexCyan.copy(alpha = 0.75f),
+        focusedBorderColor = VortexCyan.copy(alpha = 0.7f),
         unfocusedBorderColor = VortexOutline,
-        focusedContainerColor = VortexSurfaceElevated.copy(alpha = 0.55f),
-        unfocusedContainerColor = VortexSurfaceElevated.copy(alpha = 0.35f),
+        focusedContainerColor = VortexSurfaceElevated.copy(alpha = 0.5f),
+        unfocusedContainerColor = VortexSurfaceElevated.copy(alpha = 0.3f),
         focusedTextColor = VortexTextPrimary,
         unfocusedTextColor = VortexTextPrimary,
         cursorColor = VortexCyan
@@ -214,10 +174,12 @@ fun VortexLoginScreen(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Minimal calm brand header
+        Spacer(Modifier.height(8.dp))
+
+        // Calm minimalist header
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier
@@ -234,128 +196,69 @@ fun VortexLoginScreen(
                 )
             }
             Text(
-                text = if (isEditMode) "Profil Pengguna" else "Selamat datang di Vortex",
+                text = if (isRegisterMode) "Buat akun Vortex" else "Masuk ke Vortex",
                 color = VortexTextPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = if (isEditMode) {
-                    "Perbarui akun Google, lokasi, jenis kelamin, atau umur Anda."
-                } else {
-                    "Masuk dengan Google atau lengkapi profil singkat sebelum mulai menonton."
-                },
+                text = "Gunakan akun Google atau email untuk mulai memutar video.",
                 color = VortexTextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             )
         }
 
-        // Google Sign-In Section (calm native button or connected account pill)
-        if (googleEmail.isNotBlank() && authProvider == "google") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = VortexSurface,
-                border = BorderStroke(0.6.dp, VortexEmerald.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = VortexEmerald,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Terhubung dengan Google",
-                            color = VortexTextSecondary,
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            text = googleEmail,
-                            color = VortexTextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = "Ganti",
-                        color = VortexCyan,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = !isSigningInGoogle) { launchGoogleSignIn() }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        } else {
-            Surface(
+        // Primary 1-tap Google Sign-In button (automatically pulls Gmail + display name)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = !isSigningInGoogle) { launchGoogleSignIn() },
+            shape = RoundedCornerShape(12.dp),
+            color = VortexSurface,
+            border = BorderStroke(0.8.dp, VortexOutline)
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !isSigningInGoogle) { launchGoogleSignIn() },
-                shape = RoundedCornerShape(12.dp),
-                color = VortexSurface,
-                border = BorderStroke(0.8.dp, VortexOutline)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (isSigningInGoogle) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = VortexCyan
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(VortexSurfaceElevated),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "G",
-                                color = VortexTextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        text = if (isSigningInGoogle) "Menghubungkan akun Google..." else "Lanjutkan dengan Google",
-                        color = VortexTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                if (isSigningInGoogle) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = VortexCyan
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(VortexSurfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "G",
+                            color = VortexTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    text = if (isSigningInGoogle) "Menghubungkan akun Google..." else "Lanjutkan dengan Google",
+                    color = VortexTextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
 
-        googleStatusHint?.let { hint ->
-            Text(
-                text = hint,
-                color = VortexTextSecondary,
-                fontSize = 12.sp
-            )
-        }
-
-        // Subtle divider
+        // Clean divider
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -363,14 +266,14 @@ fun VortexLoginScreen(
         ) {
             HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = VortexOutline)
             Text(
-                text = if (googleEmail.isNotBlank()) "lengkapi profil" else "data profil",
+                text = "atau dengan email",
                 color = VortexTextMuted,
                 fontSize = 11.sp
             )
             HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = VortexOutline)
         }
 
-        // Main clean form surface
+        // Clean Email Login / Sign-up Form
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -379,21 +282,19 @@ fun VortexLoginScreen(
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Name
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Nama (opsional)",
-                        color = VortexTextSecondary,
-                        fontSize = 12.sp
-                    )
+                if (isRegisterMode) {
                     OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it },
+                        value = nameInput,
+                        onValueChange = {
+                            nameInput = it
+                            errorMessage = null
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text("Nama panggilan", color = VortexTextMuted, fontSize = 14.sp)
+                        placeholder = { Text("Nama lengkap", color = VortexTextMuted, fontSize = 14.sp) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(18.dp))
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -402,240 +303,175 @@ fun VortexLoginScreen(
                     )
                 }
 
-                // Gender selection
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Jenis kelamin",
-                        color = VortexTextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        UserGender.entries.forEach { gender ->
-                            val isSelected = selectedGender == gender
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        selectedGender = gender
-                                        validationError = null
-                                    },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) VortexCyan.copy(alpha = 0.16f) else VortexSurfaceElevated.copy(alpha = 0.5f),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.dp else 0.5.dp,
-                                    color = if (isSelected) VortexCyan.copy(alpha = 0.7f) else VortexOutline
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 11.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = gender.label,
-                                        color = if (isSelected) VortexCyan else VortexTextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = {
+                        emailInput = it
+                        errorMessage = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Alamat email", color = VortexTextMuted, fontSize = 14.sp) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Email, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(18.dp))
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors
+                )
 
-                // Age input
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Umur",
-                        color = VortexTextSecondary,
-                        fontSize = 12.sp
-                    )
-                    OutlinedTextField(
-                        value = ageText,
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(2)
-                            ageText = digits
-                            validationError = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text("Contoh: 25", color = VortexTextMuted, fontSize = 14.sp)
-                        },
-                        suffix = {
-                            Text("tahun", color = VortexTextMuted, fontSize = 13.sp)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors
-                    )
-                }
-
-                // Location input + Auto-detect button
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Lokasi (Kota / Wilayah)",
-                            color = VortexTextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !isDetectingLocation) { requestOrDetectLocation() }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (isDetectingLocation) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(13.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = VortexCyan
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.MyLocation,
-                                    contentDescription = "Deteksi lokasi",
-                                    tint = VortexCyan,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            Text(
-                                text = if (isDetectingLocation) "Mendeteksi..." else "Deteksi otomatis",
-                                color = VortexCyan,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = locationText,
-                        onValueChange = {
-                            locationText = it
-                            validationError = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text("Contoh: Jakarta, Surabaya, Bandung", color = VortexTextMuted, fontSize = 14.sp)
-                        },
-                        leadingIcon = {
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = {
+                        passwordInput = it
+                        errorMessage = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Kata sandi", color = VortexTextMuted, fontSize = 14.sp) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = VortexTextMuted, modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(
-                                imageVector = Icons.Rounded.LocationOn,
-                                contentDescription = null,
+                                imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Tampilkan sandi",
                                 tint = VortexTextMuted,
                                 modifier = Modifier.size(18.dp)
                             )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors
-                    )
+                        }
+                    },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors
+                )
 
-                    locationHint?.let { hint ->
-                        Text(
-                            text = hint,
-                            color = VortexTextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
-
-                validationError?.let { err ->
+                errorMessage?.let { err ->
                     Text(
                         text = err,
                         color = VortexRed,
                         fontSize = 12.sp
                     )
                 }
-            }
-        }
 
-        // Actions
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = {
-                    val parsedAge = ageText.toIntOrNull()
-                    when {
-                        selectedGender == null -> {
-                            validationError = "Pilih jenis kelamin terlebih dahulu."
+                Button(
+                    onClick = {
+                        val trimmedEmail = emailInput.trim().lowercase()
+                        val validEmail = trimmedEmail.contains("@") &&
+                            trimmedEmail.substringAfter("@").contains(".") &&
+                            trimmedEmail.length >= 6
+                        when {
+                            !validEmail -> {
+                                errorMessage = "Masukkan alamat email yang valid."
+                            }
+                            passwordInput.length < 6 -> {
+                                errorMessage = "Kata sandi minimal 6 karakter."
+                            }
+                            else -> {
+                                val hashed = VortexPreferences.hashPassword(passwordInput)
+                                if (!isRegisterMode &&
+                                    initialProfile.email.equals(trimmedEmail, ignoreCase = true) &&
+                                    initialProfile.passwordHash.isNotBlank() &&
+                                    initialProfile.passwordHash != hashed
+                                ) {
+                                    errorMessage = "Kata sandi tidak cocok dengan akun yang tersimpan."
+                                } else {
+                                    val resolvedName = nameInput.trim()
+                                        .ifBlank { GoogleAuthHelper.deriveNameFromEmail(trimmedEmail) }
+                                    onSignedIn(
+                                        initialProfile.copy(
+                                            displayName = resolvedName,
+                                            email = trimmedEmail,
+                                            authProvider = "email",
+                                            passwordHash = hashed,
+                                            isLoggedIn = true,
+                                            updatedAtMs = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        parsedAge == null || parsedAge !in 13..99 -> {
-                            validationError = "Masukkan umur yang valid (13–99 tahun)."
-                        }
-                        locationText.trim().length < 2 -> {
-                            validationError = "Isi lokasi kota Anda atau gunakan Deteksi otomatis."
-                        }
-                        else -> {
-                            onSubmit(
-                                UserProfile(
-                                    displayName = displayName.trim(),
-                                    email = googleEmail.trim(),
-                                    authProvider = if (googleEmail.isNotBlank()) "google" else "manual",
-                                    googleIdToken = googleIdToken,
-                                    gender = selectedGender,
-                                    age = parsedAge,
-                                    location = locationText.trim(),
-                                    latitude = detectedLat,
-                                    longitude = detectedLon,
-                                    isLoggedIn = true,
-                                    updatedAtMs = System.currentTimeMillis()
-                                )
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = VortexCyan,
-                    contentColor = VortexObsidian
-                )
-            ) {
-                Text(
-                    text = if (isEditMode) "Simpan Profil" else "Masuk",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            if (isEditMode && onCancel != null) {
-                OutlinedButton(
-                    onClick = onCancel,
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp),
+                        .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.8.dp, VortexOutline)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VortexCyan,
+                        contentColor = VortexObsidian
+                    )
                 ) {
                     Text(
-                        text = "Kembali",
-                        color = VortexTextSecondary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal
+                        text = if (isRegisterMode) "Daftar" else "Masuk",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
+        }
 
-            Spacer(Modifier.height(2.dp))
+        // Toggle Login / Register
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "Data lokasi, jenis kelamin, dan umur disimpan di perangkat untuk membantu penyesuaian iklan yang relevan ke depannya.",
-                color = VortexTextMuted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp
+                text = if (isRegisterMode) "Sudah punya akun? " else "Belum punya akun? ",
+                color = VortexTextSecondary,
+                fontSize = 13.sp
+            )
+            Text(
+                text = if (isRegisterMode) "Masuk" else "Daftar",
+                color = VortexCyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        isRegisterMode = !isRegisterMode
+                        errorMessage = null
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Quiet support contact link
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Butuh bantuan? ",
+                color = VortexTextMuted,
+                fontSize = 12.sp
+            )
+            Text(
+                text = BuildConfig.SUPPORT_EMAIL,
+                color = VortexTextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { openSupportEmail(context) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+fun openSupportEmail(context: Context) {
+    val subject = Uri.encode("Bantuan VortexPlayer v${BuildConfig.VERSION_NAME}")
+    val body = Uri.encode("\n\n---\nPerangkat: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})\nVersi: ${BuildConfig.VERSION_NAME}")
+    val mailtoUri = Uri.parse("mailto:${BuildConfig.SUPPORT_EMAIL}?subject=$subject&body=$body")
+    val intent = Intent(Intent.ACTION_SENDTO, mailtoUri)
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Kirim email ke Support"))
+    }.onFailure {
+        Toast.makeText(context, "Email support: ${BuildConfig.SUPPORT_EMAIL}", Toast.LENGTH_LONG).show()
     }
 }

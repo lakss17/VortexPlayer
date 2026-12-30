@@ -14,8 +14,10 @@ android {
     applicationId = "com.vortex.player"
     minSdk = 26
     targetSdk = 35
-    versionCode = 6
-    versionName = "1.0.5"
+    versionCode = 7
+    versionName = "1.0.6"
+
+    buildConfigField("String", "SUPPORT_EMAIL", "\"vortex@loogas.id\"")
 
     val googleWebClientId = providers.environmentVariable("VORTEX_GOOGLE_WEB_CLIENT_ID")
       .orElse(providers.gradleProperty("VORTEX_GOOGLE_WEB_CLIENT_ID"))

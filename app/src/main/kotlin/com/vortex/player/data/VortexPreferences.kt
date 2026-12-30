@@ -39,7 +39,7 @@ class VortexPreferences(context: Context) {
         val raw = prefs.getString(KEY_STREAMS, null)
         if (raw == null) {
             val defaults = defaultDemoStreams()
-            saveStreams(defaults)
+            prefs.edit().putString(KEY_STREAMS, json.encodeToString(defaults)).apply()
             return defaults
         }
         return runCatching { json.decodeFromString<List<SavedStream>>(raw) }

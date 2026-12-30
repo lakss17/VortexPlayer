@@ -1,6 +1,7 @@
 package com.vortex.player.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,18 +21,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,12 +54,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.vortex.player.data.UserGender
 import com.vortex.player.data.UserProfile
 import com.vortex.player.ui.theme.VortexCyan
+import com.vortex.player.ui.theme.VortexEmerald
 import com.vortex.player.ui.theme.VortexObsidian
 import com.vortex.player.ui.theme.VortexOutline
 import com.vortex.player.ui.theme.VortexRed
@@ -65,6 +70,8 @@ import com.vortex.player.ui.theme.VortexSurfaceElevated
 import com.vortex.player.ui.theme.VortexTextMuted
 import com.vortex.player.ui.theme.VortexTextPrimary
 import com.vortex.player.ui.theme.VortexTextSecondary
+import com.vortex.player.utils.GoogleAuthHelper
+import com.vortex.player.utils.GoogleSignInOutcome
 import com.vortex.player.utils.LocationHelper
 import kotlinx.coroutines.launch
 
@@ -79,15 +86,75 @@ fun VortexLoginScreen(
     val scope = rememberCoroutineScope()
 
     var displayName by remember { mutableStateOf(initialProfile.displayName) }
+    var googleEmail by remember { mutableStateOf(initialProfile.email) }
+    var authProvider by remember { mutableStateOf(initialProfile.authProvider) }
+    var googleIdToken by remember { mutableStateOf(initialProfile.googleIdToken) }
     var selectedGender by remember { mutableStateOf(initialProfile.gender) }
     var ageText by remember { mutableStateOf(initialProfile.age?.toString().orEmpty()) }
     var locationText by remember { mutableStateOf(initialProfile.location) }
     var detectedLat by remember { mutableStateOf(initialProfile.latitude) }
     var detectedLon by remember { mutableStateOf(initialProfile.longitude) }
 
+    var isSigningInGoogle by remember { mutableStateOf(false) }
+    var googleStatusHint by remember { mutableStateOf<String?>(null) }
     var isDetectingLocation by remember { mutableStateOf(false) }
     var locationHint by remember { mutableStateOf<String?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val googlePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { activityResult ->
+        isSigningInGoogle = false
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val parsed = GoogleAuthHelper.extractAccountFromPickerResult(activityResult.data)
+            if (parsed != null) {
+                googleEmail = parsed.email
+                authProvider = "google"
+                googleIdToken = parsed.idToken
+                if (displayName.isBlank()) {
+                    displayName = parsed.displayName
+                }
+                googleStatusHint = null
+                validationError = null
+            } else {
+                googleStatusHint = "Akun Google tidak terbaca. Silakan coba lagi."
+            }
+        }
+    }
+
+    fun launchGoogleSignIn() {
+        scope.launch {
+            isSigningInGoogle = true
+            googleStatusHint = null
+            when (val outcome = GoogleAuthHelper.signInWithCredentialManager(context)) {
+                is GoogleSignInOutcome.Success -> {
+                    isSigningInGoogle = false
+                    googleEmail = outcome.result.email
+                    authProvider = "google"
+                    googleIdToken = outcome.result.idToken
+                    if (displayName.isBlank()) {
+                        displayName = outcome.result.displayName
+                    }
+                    validationError = null
+                }
+                is GoogleSignInOutcome.NeedsAccountPickerFallback -> {
+                    runCatching {
+                        googlePickerLauncher.launch(GoogleAuthHelper.createGoogleAccountPickerIntent())
+                    }.onFailure {
+                        isSigningInGoogle = false
+                        googleStatusHint = "Tidak ditemukan layanan akun Google di perangkat ini."
+                    }
+                }
+                is GoogleSignInOutcome.Cancelled -> {
+                    isSigningInGoogle = false
+                }
+                is GoogleSignInOutcome.Error -> {
+                    isSigningInGoogle = false
+                    googleStatusHint = outcome.message
+                }
+            }
+        }
+    }
 
     fun triggerLocationDetection() {
         scope.launch {
@@ -147,11 +214,11 @@ fun VortexLoginScreen(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 24.dp, vertical = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Minimal calm brand header
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -174,14 +241,133 @@ fun VortexLoginScreen(
             )
             Text(
                 text = if (isEditMode) {
-                    "Perbarui informasi lokasi, jenis kelamin, atau umur Anda."
+                    "Perbarui akun Google, lokasi, jenis kelamin, atau umur Anda."
                 } else {
-                    "Isi data singkat berikut sebelum mulai menonton."
+                    "Masuk dengan Google atau lengkapi profil singkat sebelum mulai menonton."
                 },
                 color = VortexTextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             )
+        }
+
+        // Google Sign-In Section (calm native button or connected account pill)
+        if (googleEmail.isNotBlank() && authProvider == "google") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = VortexSurface,
+                border = BorderStroke(0.6.dp, VortexEmerald.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = VortexEmerald,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Terhubung dengan Google",
+                            color = VortexTextSecondary,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = googleEmail,
+                            color = VortexTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Ganti",
+                        color = VortexCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !isSigningInGoogle) { launchGoogleSignIn() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = !isSigningInGoogle) { launchGoogleSignIn() },
+                shape = RoundedCornerShape(12.dp),
+                color = VortexSurface,
+                border = BorderStroke(0.8.dp, VortexOutline)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isSigningInGoogle) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = VortexCyan
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(VortexSurfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "G",
+                                color = VortexTextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        text = if (isSigningInGoogle) "Menghubungkan akun Google..." else "Lanjutkan dengan Google",
+                        color = VortexTextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        googleStatusHint?.let { hint ->
+            Text(
+                text = hint,
+                color = VortexTextSecondary,
+                fontSize = 12.sp
+            )
+        }
+
+        // Subtle divider
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = VortexOutline)
+            Text(
+                text = if (googleEmail.isNotBlank()) "lengkapi profil" else "data profil",
+                color = VortexTextMuted,
+                fontSize = 11.sp
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = VortexOutline)
         }
 
         // Main clean form surface
@@ -193,9 +379,9 @@ fun VortexLoginScreen(
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
-                // Name (optional)
+                // Name
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Nama (opsional)",
@@ -394,6 +580,9 @@ fun VortexLoginScreen(
                             onSubmit(
                                 UserProfile(
                                     displayName = displayName.trim(),
+                                    email = googleEmail.trim(),
+                                    authProvider = if (googleEmail.isNotBlank()) "google" else "manual",
+                                    googleIdToken = googleIdToken,
                                     gender = selectedGender,
                                     age = parsedAge,
                                     location = locationText.trim(),
@@ -442,7 +631,7 @@ fun VortexLoginScreen(
 
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "Data lokasi, jenis kelamin, dan umur disimpan secara lokal untuk membantu penyesuaian iklan yang relevan ke depannya.",
+                text = "Data lokasi, jenis kelamin, dan umur disimpan di perangkat untuk membantu penyesuaian iklan yang relevan ke depannya.",
                 color = VortexTextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp

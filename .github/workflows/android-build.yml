@@ -49,6 +49,7 @@ jobs:
           VORTEX_KEYSTORE_PASSWORD: ${{ secrets.VORTEX_KEYSTORE_PASSWORD }}
           VORTEX_KEY_ALIAS: ${{ secrets.VORTEX_KEY_ALIAS }}
           VORTEX_KEY_PASSWORD: ${{ secrets.VORTEX_KEY_PASSWORD }}
+          VORTEX_GOOGLE_WEB_CLIENT_ID: ${{ secrets.VORTEX_GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew assembleDebug assembleRelease
 
       - name: Verify Release APK Signature

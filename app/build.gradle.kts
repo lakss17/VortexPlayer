@@ -14,8 +14,15 @@ android {
     applicationId = "com.vortex.player"
     minSdk = 26
     targetSdk = 35
-    versionCode = 5
-    versionName = "1.0.4"
+    versionCode = 6
+    versionName = "1.0.5"
+
+    val googleWebClientId = providers.environmentVariable("VORTEX_GOOGLE_WEB_CLIENT_ID")
+      .orElse(providers.gradleProperty("VORTEX_GOOGLE_WEB_CLIENT_ID"))
+      .orElse("")
+      .get()
+      .replace("\"", "\\\"")
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -103,6 +110,9 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services.auth)
+  implementation(libs.google.identity.googleid)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.serialization.json)
 

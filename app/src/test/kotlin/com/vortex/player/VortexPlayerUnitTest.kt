@@ -75,13 +75,23 @@ class VortexPlayerUnitTest {
     }
 
     @Test
-    fun userProfile_mapsAgeBracketsAccurately() {
-        val young = UserProfile(displayName = "A", gender = UserGender.MALE, age = 19, location = "Jakarta", isLoggedIn = true)
+    fun userProfile_mapsAgeBracketsAndGoogleEmailAccurately() {
+        val young = UserProfile(
+            displayName = "A",
+            email = "user@gmail.com",
+            authProvider = "google",
+            gender = UserGender.MALE,
+            age = 19,
+            location = "Jakarta",
+            isLoggedIn = true
+        )
         val adult = UserProfile(displayName = "B", gender = UserGender.FEMALE, age = 31, location = "Bandung", isLoggedIn = true)
         val senior = UserProfile(displayName = "C", gender = UserGender.OTHER, age = 60, location = "Surabaya", isLoggedIn = true)
         assertEquals("18_24", young.ageBracket)
         assertEquals("25_34", adult.ageBracket)
         assertEquals("55_plus", senior.ageBracket)
         assertEquals("male", young.gender?.adCode)
+        assertEquals("google", young.authProvider)
+        assertEquals("user@gmail.com", young.email)
     }
 }

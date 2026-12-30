@@ -1059,6 +1059,7 @@ private fun SettingsTabContent(
                     }
                 }
                 val summaryLines = listOfNotNull(
+                    profile.email.takeIf { it.isNotBlank() }?.let { "Akun Google: $it" },
                     profile.displayName.takeIf { it.isNotBlank() }?.let { "Nama: $it" },
                     profile.gender?.let { "Jenis kelamin: ${it.label}" },
                     profile.age?.let { "Umur: $it tahun" },

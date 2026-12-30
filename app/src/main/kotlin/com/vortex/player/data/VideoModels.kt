@@ -109,6 +109,9 @@ enum class UserGender(val label: String, val adCode: String) {
 @Serializable
 data class UserProfile(
     val displayName: String = "",
+    val email: String = "",
+    val authProvider: String = "manual", // "google" or "manual"
+    val googleIdToken: String = "",
     val gender: UserGender? = null,
     val age: Int? = null,
     val location: String = "",

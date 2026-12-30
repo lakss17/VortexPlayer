@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Brightness6
@@ -61,13 +62,14 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -121,6 +123,7 @@ import com.vortex.player.ui.theme.VortexSurface
 import com.vortex.player.ui.theme.VortexTextPrimary
 import com.vortex.player.ui.theme.VortexTextSecondary
 import com.vortex.player.ui.theme.VortexViolet
+import com.vortex.player.utils.ShareHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -166,6 +169,9 @@ class PlayerActivity : ComponentActivity() {
                     onToggleOrientation = { toggleOrientation() },
                     onSetBrightness = { level -> setWindowBrightness(level) },
                     getBrightness = { getWindowBrightness() },
+                    onShareCurrent = { uri, title, isStream ->
+                        ShareHelper.shareMedia(this, uri, title, isStream)
+                    },
                     onShowToast = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
                 )
             }
@@ -348,6 +354,7 @@ private fun VortexPlayerScreen(
     onToggleOrientation: () -> Unit,
     onSetBrightness: (Float) -> Unit,
     getBrightness: () -> Float,
+    onShareCurrent: (uri: String, title: String, isStream: Boolean) -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val state by engine.state.collectAsState()
@@ -380,6 +387,13 @@ private fun VortexPlayerScreen(
                 val ok = engine.loadExternalSubtitle(uri)
                 onShowToast(if (ok) "External subtitle loaded!" else "Could not load subtitle file")
             }
+        }
+    }
+
+    // Show controls automatically when video finishes so user can 1-tap Replay
+    LaunchedEffect(state.isEnded) {
+        if (state.isEnded) {
+            controlsVisible = true
         }
     }
 
@@ -607,7 +621,7 @@ private fun VortexPlayerScreen(
                         val icon = when {
                             isLongPressBoost -> Icons.Rounded.FastForward
                             gestureMode == GestureMode.BRIGHTNESS -> Icons.Rounded.Brightness6
-                            gestureMode == GestureMode.VOLUME -> Icons.Rounded.VolumeUp
+                            gestureMode == GestureMode.VOLUME -> Icons.AutoMirrored.Rounded.VolumeUp
                             else -> Icons.Rounded.Speed
                         }
                         Icon(
@@ -775,6 +789,11 @@ private fun VortexPlayerScreen(
                             )
                         }
 
+                        IconButton(onClick = {
+                            onShareCurrent(state.uriString, state.title, state.isStream)
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White)
+                        }
                         IconButton(onClick = { showTelemetry = !showTelemetry }) {
                             Icon(
                                 Icons.Rounded.Info,
@@ -832,8 +851,12 @@ private fun VortexPlayerScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play/Pause",
+                                    imageVector = when {
+                                        state.isEnded -> Icons.Rounded.Replay
+                                        state.isPlaying -> Icons.Rounded.Pause
+                                        else -> Icons.Rounded.PlayArrow
+                                    },
+                                    contentDescription = if (state.isEnded) "Replay" else "Play/Pause",
                                     tint = VortexCyan,
                                     modifier = Modifier.size(40.dp)
                                 )
@@ -954,6 +977,14 @@ private fun VortexPlayerScreen(
                                 label = sleepTimerMins?.let { "${it}m" } ?: "Sleep",
                                 highlighted = sleepTimerMins != null
                             ) { activeSheet = ActivePlayerSheet.SLEEP_TIMER }
+
+                            ProDockButton(
+                                icon = Icons.Rounded.Share,
+                                label = "Share",
+                                highlighted = false
+                            ) {
+                                onShareCurrent(state.uriString, state.title, state.isStream)
+                            }
 
                             ProDockButton(
                                 icon = Icons.Rounded.Headphones,

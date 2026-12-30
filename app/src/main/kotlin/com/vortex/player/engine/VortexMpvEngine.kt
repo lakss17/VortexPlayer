@@ -44,6 +44,7 @@ data class VortexPlayerState(
     val isStream: Boolean = false,
     val isReady: Boolean = false,
     val isPlaying: Boolean = false,
+    val isEnded: Boolean = false,
     val isBuffering: Boolean = true,
     val positionSec: Double = 0.0,
     val durationSec: Double = 0.0,
@@ -159,6 +160,7 @@ class VortexMpvEngine(
         instance.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         instance.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         instance.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("core-idle", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("speed", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
@@ -221,6 +223,7 @@ class VortexMpvEngine(
                 uriString = uriString,
                 extension = extension,
                 isStream = isStream,
+                isEnded = false,
                 isBuffering = true,
                 errorMessage = null,
                 abLoopA = null,
@@ -310,11 +313,35 @@ class VortexMpvEngine(
     // --- Transport Controls ---
 
     fun togglePlayPause() = runSafe {
-        val paused = mpv?.getPropertyBoolean("pause") ?: false
-        mpv?.setPropertyBoolean("pause", !paused)
+        val instance = mpv ?: return@runSafe
+        val current = _state.value
+        val atEof = (instance.getPropertyBoolean("eof-reached") == true) ||
+            current.isEnded ||
+            (current.durationSec > 1.0 && current.positionSec >= current.durationSec - 0.5)
+
+        if (atEof) {
+            instance.command(arrayOf("seek", "0", "absolute"))
+            instance.setPropertyBoolean("pause", false)
+            _state.update { it.copy(positionSec = 0.0, isEnded = false, isPlaying = true) }
+            return@runSafe
+        }
+
+        val paused = instance.getPropertyBoolean("pause") ?: false
+        instance.setPropertyBoolean("pause", !paused)
     }
 
-    fun play() = runSafe { mpv?.setPropertyBoolean("pause", false) }
+    fun play() = runSafe {
+        val instance = mpv ?: return@runSafe
+        val current = _state.value
+        val atEof = (instance.getPropertyBoolean("eof-reached") == true) ||
+            current.isEnded ||
+            (current.durationSec > 1.0 && current.positionSec >= current.durationSec - 0.5)
+        if (atEof) {
+            instance.command(arrayOf("seek", "0", "absolute"))
+            _state.update { it.copy(positionSec = 0.0, isEnded = false) }
+        }
+        instance.setPropertyBoolean("pause", false)
+    }
 
     fun pause() = runSafe { mpv?.setPropertyBoolean("pause", true) }
 
@@ -322,11 +349,12 @@ class VortexMpvEngine(
         val duration = _state.value.durationSec
         val target = if (duration > 0) seconds.coerceIn(0.0, duration) else seconds.coerceAtLeast(0.0)
         mpv?.command(arrayOf("seek", target.toString(), "absolute"))
-        _state.update { it.copy(positionSec = target) }
+        _state.update { it.copy(positionSec = target, isEnded = false) }
     }
 
     fun seekRelative(deltaSec: Double) = runSafe {
         mpv?.command(arrayOf("seek", deltaSec.toString(), "relative"))
+        _state.update { it.copy(isEnded = false) }
     }
 
     fun frameStepForward() = runSafe {
@@ -797,6 +825,12 @@ class VortexMpvEngine(
     override fun eventProperty(property: String, value: Boolean) {
         when (property) {
             "pause" -> _state.update { it.copy(isPlaying = !value) }
+            "eof-reached" -> _state.update {
+                it.copy(
+                    isEnded = value,
+                    isPlaying = if (value) false else it.isPlaying
+                )
+            }
             "paused-for-cache" -> _state.update { it.copy(isBuffering = value) }
             "mute" -> _state.update { it.copy(isMuted = value) }
         }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Delete
@@ -40,7 +41,7 @@ import androidx.compose.material.icons.rounded.PlayCircleFilled
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,6 +115,7 @@ import com.vortex.player.ui.theme.VortexTextMuted
 import com.vortex.player.ui.theme.VortexTextPrimary
 import com.vortex.player.ui.theme.VortexTextSecondary
 import com.vortex.player.ui.theme.VortexViolet
+import com.vortex.player.utils.ShareHelper
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -346,6 +348,7 @@ private fun LibraryTabContent(
         }
     }
 
+    val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         if (!hasStoragePermission) {
             Card(
@@ -422,7 +425,7 @@ private fun LibraryTabContent(
                         .clip(RoundedCornerShape(12.dp))
                         .background(VortexSurfaceElevated)
                 ) {
-                    Icon(Icons.Rounded.Sort, contentDescription = "Sort", tint = VortexTextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = VortexTextPrimary)
                 }
                 DropdownMenu(
                     expanded = sortMenuExpanded,
@@ -718,6 +721,24 @@ private fun VideoItemCard(
                     )
                 }
             }
+
+            IconButton(
+                onClick = {
+                    ShareHelper.shareMedia(
+                        context = context,
+                        uriString = item.uriString,
+                        title = item.title,
+                        isStream = false
+                    )
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share video",
+                    tint = VortexCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -731,6 +752,7 @@ private fun StreamsTabContent(
 ) {
     var streamUrl by remember { mutableStateOf("") }
     var streamName by remember { mutableStateOf("") }
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -843,6 +865,11 @@ private fun StreamsTabContent(
                         Text(stream.name, color = VortexTextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stream.url, color = VortexTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    IconButton(onClick = {
+                        ShareHelper.shareMedia(context, stream.url, stream.name, isStream = true)
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share stream", tint = VortexCyan, modifier = Modifier.size(19.dp))
+                    }
                     IconButton(onClick = { onDeleteStream(stream.id) }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = VortexTextMuted)
                     }
@@ -870,6 +897,7 @@ private fun HistoryTabContent(
         return
     }
 
+    val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -907,6 +935,11 @@ private fun HistoryTabContent(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp
                                 )
+                            }
+                            IconButton(onClick = {
+                                ShareHelper.shareMedia(context, entry.uriString, entry.title, entry.isStream)
+                            }) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = VortexCyan, modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { onRemove(entry.uriString) }) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = VortexTextMuted)
